@@ -17,6 +17,7 @@ import { weatherRoutes, type WeatherOptions } from './routes/weather';
 import { photoRoutes, type PhotoOptions } from './routes/photos';
 import { registerAuthHook } from './auth';
 import { predictionRoutes } from './routes/predictions';
+import { syncRoutes } from './routes/sync';
 import type { ForecastDeps } from './forecast/worker';
 
 export interface AppOptions {
@@ -72,6 +73,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await weatherRoutes(app, opts.weather);
   await photoRoutes(app, opts.sql, opts.photos);
   await predictionRoutes(app, opts.sql, opts.forecast);
+  await syncRoutes(app, opts.sql);
 
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.

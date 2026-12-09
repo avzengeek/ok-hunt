@@ -25,7 +25,7 @@ const SQ_METERS_PER_ACRE = 4046.8564224;
  * Casting to ::geography makes ST_Area return square meters on the real
  * Earth, rather than meaningless "square degrees".
  */
-function selectProperties(sql: Sql) {
+export function selectProperties(sql: Sql) {
   return sql`
     SELECT p.id, p.name, p.notes, p.timezone, p.north_locations,
            ST_AsGeoJSON(p.boundary, 7)::json AS boundary,

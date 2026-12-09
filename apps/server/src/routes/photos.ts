@@ -44,7 +44,7 @@ function looksLike(mime: string, b: Buffer) {
   return false;
 }
 
-function selectPhotos(sql: Sql) {
+export function selectPhotos(sql: Sql) {
   return sql`
     SELECT ph.id, ph.property_id, ph.pin_id, ph.hunt_log_id, ph.caption, ph.taken_at, ph.width, ph.height,
            (ph.file_path IS NOT NULL) AS has_file, ph.mime_type, ph.size_bytes,

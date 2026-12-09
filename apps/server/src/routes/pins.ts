@@ -16,7 +16,7 @@ import { HttpError } from '../errors';
 const idParams = z.object({ id: z.uuid() });
 const listQuery = z.object({ property_id: z.uuid() });
 
-function selectPins(sql: Sql) {
+export function selectPins(sql: Sql) {
   return sql`
     SELECT p.id, p.property_id, p.type, p.name, p.notes,
            ST_AsGeoJSON(p.geom, 7)::json AS geom,

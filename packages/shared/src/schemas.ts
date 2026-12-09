@@ -117,3 +117,19 @@ export interface WriteResult<T> {
   applied: boolean;
   record: T;
 }
+
+// ---- Offline sync ----
+import type { HuntLog } from './huntLogs';
+import type { Photo } from './photos';
+import type { User } from './accounts';
+
+/** What GET /api/sync returns: everything changed after a bookmark. */
+export interface SyncChanges {
+  /** The new bookmark: pass it as ?since= next time. */
+  seq: number;
+  properties: Property[];
+  pins: Pin[];
+  hunt_logs: HuntLog[];
+  photos: Photo[];
+  users: (User & { server_seq: string })[];
+}

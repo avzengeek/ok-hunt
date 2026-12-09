@@ -658,4 +658,32 @@ describe.skipIf(!url)('API', () => {
       expect(res.json().prediction.days).toHaveLength(7);
     });
   });
+
+  // ------------------------------------------------------------------ sync
+  describe('offline sync download', () => {
+    it('returns everything (deletes included) and a bookmark, then only newer changes', async () => {
+      const all = (await api({ method: 'GET', url: '/api/sync?since=0' })).json();
+      expect(all.seq).toBeGreaterThan(0);
+      expect(all.properties.length).toBeGreaterThan(0);
+      // The pin deleted earlier comes down as a tombstone so phones drop it too.
+      expect(all.pins.some((p: { id: string; deleted_at: string | null }) => p.id === pinId && p.deleted_at)).toBe(true);
+      expect(all.hunt_logs.length).toBeGreaterThan(0);
+      expect(all.photos.length).toBeGreaterThan(0);
+      expect(all.users.map((u: { username: string }) => u.username)).toContain('kai');
+      expect(all.users[0]).not.toHaveProperty('password_hash');
+
+      const none = (await api({ method: 'GET', url: `/api/sync?since=${all.seq}` })).json();
+      expect(none).toMatchObject({ seq: all.seq, properties: [], pins: [], hunt_logs: [], photos: [], users: [] });
+
+      const fresh = randomUUID();
+      await api({ method: 'PUT', url: `/api/pins/${fresh}`, payload: pinBody({ name: 'New stand', type: 'stand', updated_at: at('2026-12-08T00:00:00Z') }) });
+      const next = (await api({ method: 'GET', url: `/api/sync?since=${all.seq}` })).json();
+      expect(next.pins.map((p: { name: string }) => p.name)).toEqual(['New stand']);
+      expect(next.seq).toBeGreaterThan(all.seq);
+    });
+
+    it('needs a login', async () => {
+      expect((await api({ method: 'GET', url: '/api/sync', cookies: {} })).statusCode).toBe(401);
+    });
+  });
 });

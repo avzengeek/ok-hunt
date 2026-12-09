@@ -19,7 +19,7 @@ import { HttpError } from '../errors';
 const idParams = z.object({ id: z.uuid() });
 const listQuery = z.object({ property_id: z.uuid(), pin_id: z.uuid().optional() });
 
-function selectLogs(sql: Sql) {
+export function selectLogs(sql: Sql) {
   return sql`
     SELECT h.id, h.property_id, h.pin_id, to_char(h.hunt_date, 'YYYY-MM-DD') AS hunt_date,
            h.start_at, h.end_at, h.species, h.hunter_ids,
