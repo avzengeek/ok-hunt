@@ -18,12 +18,34 @@
   --tap: 52px;
   --radius: 10px;
   --lift: 0 1px 3px rgba(31, 42, 36, 0.28); /* just enough to separate from imagery */
+  --on-ink: #ffffff;     /* text on selected (ink) buttons */
+  --toast-bg: #1f2a24;
+  --toast-text: #ffffff;
+  color-scheme: light;
   font-family: 'Public Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 17px;
   line-height: 1.4;
   color: var(--ink);
   background: #e7ebe8;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Dark: deep spruce surfaces, pale text. Same single orange accent.
+   Applied when the user picks Dark, or picks Auto and the phone is in dark
+   mode. (The two blocks must stay identical.) */
+:root[data-theme='dark'] {
+  --surface: #17201b; --ink: #e6ebe7; --ink-2: #9fada5; --line: #34413a; --fill: #25302a;
+  --danger: #ff8a7a; --on-ink: #17201b; --toast-bg: #e6ebe7; --toast-text: #17201b;
+  --lift: 0 1px 3px rgba(0, 0, 0, 0.6);
+  color-scheme: dark; background: #0f1512;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --surface: #17201b; --ink: #e6ebe7; --ink-2: #9fada5; --line: #34413a; --fill: #25302a;
+    --danger: #ff8a7a; --on-ink: #17201b; --toast-bg: #e6ebe7; --toast-text: #17201b;
+    --lift: 0 1px 3px rgba(0, 0, 0, 0.6);
+    color-scheme: dark; background: #0f1512;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -82,12 +104,23 @@ select {
   background: var(--accent); box-shadow: 0 0 0 2px var(--surface);
 }
 
-/* MapLibre's own controls, matched to ours. */
+/* MapLibre's own controls, matched to ours (colors follow the theme). */
+.maplibregl-ctrl-group, .maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib-button { background-color: var(--surface) !important; }
+.maplibregl-ctrl-group button + button { border-top-color: var(--line) !important; }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: var(--ink) !important; }
+/* MapLibre draws its button icons as dark images; flip them in dark mode. */
+:root[data-theme='dark'] .maplibregl-ctrl-icon, :root[data-theme='dark'] .maplibregl-ctrl-attrib-button { filter: invert(0.9); }
+/* The filter flips the info button's own background too, so give it the light color: it inverts to dark. */
+:root[data-theme='dark'] .maplibregl-ctrl-attrib-button { background-color: var(--ink) !important; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .maplibregl-ctrl-icon, :root:not([data-theme]) .maplibregl-ctrl-attrib-button { filter: invert(0.9); }
+  :root:not([data-theme]) .maplibregl-ctrl-attrib-button { background-color: var(--ink) !important; }
+}
 .maplibregl-ctrl-top-right { top: calc(env(safe-area-inset-top) + 0px); }
 .maplibregl-ctrl-group { border-radius: var(--radius) !important; box-shadow: var(--lift) !important; }
 .maplibregl-ctrl-group button { width: 44px; height: 44px; }
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 76px); }
-.maplibregl-ctrl-scale { border-color: var(--ink); color: var(--ink); background: rgba(255, 255, 255, 0.8); }
+.maplibregl-ctrl-scale { border-color: var(--ink); color: var(--ink); background: var(--surface); opacity: 0.9; }
 
 /* ---------- bottom bar ---------- */
 .bottom-bar {
@@ -124,7 +157,8 @@ select {
 .pin-dot {
   display: grid; place-items: center;
   width: 38px; height: 38px; border-radius: 50%;
-  background: var(--ink); color: #fff;
+  /* Fixed dark-on-white in both themes: pins sit on imagery, not on our panels. */
+  background: #1f2a24; color: #fff;
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
 .pin-marker.selected .pin-dot { box-shadow: 0 0 0 3px var(--accent), 0 1px 4px rgba(0, 0, 0, 0.45); }
@@ -184,7 +218,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 68px; padding: 8px 4px; font-size: 0.8rem;
 }
-.type-btn.on, .wind-picker button.on, .segmented button.on { background: var(--ink); color: #fff; }
+.type-btn.on, .wind-picker button.on, .segmented button.on { background: var(--ink); color: var(--on-ink); }
 
 .wind-picker {
   display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px);
@@ -211,7 +245,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 }
 .switch::after {
   content: ''; position: absolute; top: 3px; left: 3px;
-  width: 26px; height: 26px; border-radius: 50%; background: #fff;
+  width: 26px; height: 26px; border-radius: 50%; background: var(--surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s;
 }
 .toggle-row.on .switch { background: var(--ink); }
@@ -222,5 +256,5 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
   position: absolute; z-index: 20;
   left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 84px);
   padding: 12px 16px; border-radius: var(--radius);
-  background: var(--ink); color: #fff; font-weight: 500;
+  background: var(--toast-bg); color: var(--toast-text); font-weight: 500;
 }
