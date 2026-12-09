@@ -9,6 +9,8 @@ import { ago, clock, dayName, todayIn } from './forecastText';
 interface Props {
   property: Property;
   prediction: Prediction | null;
+  /** True when offline and showing the last forecast saved on the phone. */
+  cached?: boolean;
   refreshing: boolean;
   onRefresh: () => void;
   onOpenPin: (pinId: string) => void;
@@ -29,7 +31,7 @@ const signed = (n: number) => {
   return (r > 0 ? `+${r}` : `${r}`).replace('-', '−');
 };
 
-export function ForecastSheet({ property, prediction, refreshing, onRefresh, onOpenPin, onClose }: Props) {
+export function ForecastSheet({ property, prediction, cached, refreshing, onRefresh, onOpenPin, onClose }: Props) {
   const tz = property.timezone;
   const today = todayIn(tz);
   // Days that are already over are skipped (the forecast may be a day old).
@@ -40,7 +42,7 @@ export function ForecastSheet({ property, prediction, refreshing, onRefresh, onO
     <Sheet title="Duck forecast" onClose={onClose}>
       <div className="forecast-meta">
         <p className="hint">
-          {prediction ? `Weather from ${ago(prediction.forecast_fetched_at)}. Updates every 3 hours.` : 'No forecast yet.'}
+          {prediction ? `Weather from ${ago(prediction.forecast_fetched_at)}. ${cached ? 'No signal: showing the copy saved on this phone.' : 'Updates every 3 hours.'}` : cached ? 'No signal, and no forecast saved on this phone yet.' : 'No forecast yet.'}
         </p>
         <button type="button" className="btn small" onClick={onRefresh} disabled={refreshing || !property.boundary}>
           <RefreshCw size={18} aria-hidden /> {refreshing ? 'Updating…' : 'Refresh'}

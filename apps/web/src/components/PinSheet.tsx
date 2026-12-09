@@ -14,7 +14,8 @@ import { PinIcon } from '../pinIcons';
 import { WindPicker } from './WindPicker';
 import { Photos } from './Photos';
 import { HuntLogList } from './HuntLogList';
-import { api } from '../api';
+import * as store from '../offline/store';
+import { useDataVersion } from '../offline/hooks';
 
 export interface PinDraft {
   id: string;
@@ -51,9 +52,10 @@ export function PinSheet({ draft, propertyId, onNewLog, onOpenLog, onToast, savi
 
   // The last few hunts at this spot.
   const [logs, setLogs] = useState<HuntLog[]>([]);
+  const version = useDataVersion();
   useEffect(() => {
-    if (!draft.isNew) api.listHuntLogs(propertyId, draft.id).then(setLogs, () => {});
-  }, [draft.id, draft.isNew, propertyId]);
+    if (!draft.isNew) store.listHuntLogs(propertyId, draft.id).then(setLogs);
+  }, [draft.id, draft.isNew, propertyId, version]);
 
   return (
     <Sheet title={d.isNew ? 'New pin' : 'Edit pin'} onClose={onClose}>

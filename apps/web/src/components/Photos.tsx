@@ -1,15 +1,15 @@
 // A row of photo thumbnails with an "Add photo" button.
 //
 // Two ways to use it:
-//  - with `owner`: the pin or hunt log already exists, so photos upload
-//    right away and the list comes from the server.
+//  - with `owner`: the pin or hunt log already exists, so photos are saved
+//    right away (to the phone, then uploaded by the sync).
 //  - with `pending`: a brand-new hunt log that isn't saved yet. Photos are
-//    held on the phone and uploaded right after the log is saved.
+//    held in memory and saved right after the log is.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Trash2, X } from 'lucide-react';
 import type { Photo } from '@ok-hunt/shared';
-import { api } from '../api';
-import { uploadPhoto } from '../photoUpload';
+import * as store from '../offline/store';
+import { useDataVersion } from '../offline/hooks';
 
 type Owner = { property_id: string; pin_id: string } | { property_id: string; hunt_log_id: string };
 
@@ -25,13 +25,28 @@ export function Photos({ owner, pending, onPendingChange, onError }: Props) {
   const [uploading, setUploading] = useState(0);
   const [viewing, setViewing] = useState<{ src: string; photo?: Photo; file?: File } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // Image addresses by photo id: the phone's copy (blob: URL) for photos not
+  // uploaded yet, else the server's address.
+  const [srcs, setSrcs] = useState<Record<string, string>>({});
   const ownerKey = owner ? JSON.stringify(owner) : '';
+  const version = useDataVersion();
 
   useEffect(() => {
     if (!owner) return;
     const { property_id: _, ...which } = owner;
-    api.listPhotos(which as { pin_id: string }).then(setPhotos, (err) => onError(`Could not load photos: ${err.message}`));
-  }, [ownerKey]);
+    let cancelled = false;
+    void (async () => {
+      const list = await store.listPhotos(which as { pin_id: string });
+      const entries = await Promise.all(list.map(async (p) => [p.id, await store.photoSrc(p.id)] as const));
+      if (cancelled) return entries.forEach(([, u]) => u.startsWith('blob:') && URL.revokeObjectURL(u));
+      setPhotos(list);
+      setSrcs((old) => {
+        Object.values(old).forEach((u) => u.startsWith('blob:') && URL.revokeObjectURL(u));
+        return Object.fromEntries(entries);
+      });
+    })();
+    return () => void (cancelled = true);
+  }, [ownerKey, version]);
 
   // Thumbnails for photos not uploaded yet.
   const pendingUrls = useMemo(() => (pending ?? []).map((f) => URL.createObjectURL(f)), [pending]);
@@ -44,10 +59,9 @@ export function Photos({ owner, pending, onPendingChange, onError }: Props) {
     setUploading((n) => n + list.length);
     for (const file of list) {
       try {
-        const photo = await uploadPhoto(file, owner);
-        setPhotos((p) => [...p, photo]);
+        await store.addPhoto(file, owner);
       } catch (err) {
-        onError(`Photo upload failed: ${(err as Error).message}`);
+        onError(`Could not add that photo: ${(err as Error).message}`);
       } finally {
         setUploading((n) => n - 1);
       }
@@ -60,8 +74,7 @@ export function Photos({ owner, pending, onPendingChange, onError }: Props) {
       onPendingChange?.((pending ?? []).filter((f) => f !== viewing.file));
     } else if (viewing.photo && confirm('Delete this photo?')) {
       try {
-        await api.deletePhoto(viewing.photo.id);
-        setPhotos((p) => p.filter((x) => x.id !== viewing.photo!.id));
+        await store.deletePhoto(viewing.photo.id);
       } catch (err) {
         return onError(`Delete failed: ${(err as Error).message}`);
       }
@@ -72,9 +85,9 @@ export function Photos({ owner, pending, onPendingChange, onError }: Props) {
   return (
     <>
       <div className="photo-strip">
-        {photos.filter((p) => p.has_file).map((p) => (
-          <button key={p.id} type="button" className="thumb" onClick={() => setViewing({ src: api.photoUrl(p.id), photo: p })}>
-            <img src={api.photoUrl(p.id)} alt={p.caption || 'Photo'} loading="lazy" />
+        {photos.filter((p) => p.has_file && srcs[p.id]).map((p) => (
+          <button key={p.id} type="button" className="thumb" onClick={() => setViewing({ src: srcs[p.id], photo: p })}>
+            <img src={srcs[p.id]} alt={p.caption || 'Photo'} loading="lazy" />
           </button>
         ))}
         {(pending ?? []).map((f, i) => (

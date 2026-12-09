@@ -36,9 +36,9 @@ import {
   type User,
   type WaterfowlDetails,
 } from '@ok-hunt/shared';
-import { api } from '../api';
+import { api, NetworkError } from '../api';
 import { newId, nowIso } from '../ids';
-import { uploadPhoto } from '../photoUpload';
+import * as store from '../offline/store';
 import { Sheet } from './Sheet';
 import { Photos } from './Photos';
 
@@ -151,7 +151,7 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.listUsers().then(setUsers, () => {});
+    store.listUsers().then(setUsers);
   }, []);
 
   // Editing any weather field by hand marks the weather as "manual".
@@ -180,7 +180,9 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
       setWeatherSource('auto');
       setWeatherNote(`Weather for ${new Date(w.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Weather data by Open-Meteo.com.`);
     } catch (err) {
-      onToast((err as Error).message);
+      onToast(err instanceof NetworkError
+        ? 'No signal. Type the weather in, or open this log later and fill it in.'
+        : (err as Error).message);
     } finally {
       setFetchingWeather(false);
     }
@@ -212,11 +214,10 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
     };
     setSaving(true);
     try {
-      const { applied, record } = await api.saveHuntLog(id, input);
-      if (!applied) onToast('Someone changed this log more recently. Showing their version.');
+      const record = await store.saveHuntLog(id, input);
       for (const file of pendingPhotos) {
-        await uploadPhoto(file, { property_id: propertyId, hunt_log_id: id }).catch((err) =>
-          onToast(`A photo failed to upload: ${err.message}`),
+        await store.addPhoto(file, { property_id: propertyId, hunt_log_id: id }).catch((err: Error) =>
+          onToast(`Could not add a photo: ${err.message}`),
         );
       }
       onSaved(record);
@@ -230,7 +231,7 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
   async function remove() {
     if (!log || !confirm('Delete this hunt log?')) return;
     try {
-      await api.deleteHuntLog(log.id);
+      await store.deleteHuntLog(log.id);
       onDeleted(log.id);
     } catch (err) {
       onToast(`Delete failed: ${(err as Error).message}`);

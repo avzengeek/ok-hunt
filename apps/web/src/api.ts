@@ -14,6 +14,7 @@ import type {
   Pin,
   PinInput,
   Prediction,
+  SyncChanges,
   Property,
   PropertyInput,
   UpdateUserInput,
@@ -25,19 +26,38 @@ import type {
 /** Fired when the server says the session is gone; the app shows the login screen. */
 export const SIGNED_OUT_EVENT = 'okhunt:signed-out';
 
-async function request<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
+/** The request never reached the server (no signal, server down). */
+export class NetworkError extends Error {
+  constructor() {
+    super('No connection to the server.');
+  }
+}
+
+/** The server answered with an error status. */
+export class HttpError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
+export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const raw = body instanceof Blob;
-  const res = await fetch(url, {
-    method,
-    headers: body === undefined ? undefined : { 'Content-Type': raw ? body.type : contentType },
-    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': raw ? body.type : 'application/json' },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    });
+  } catch {
+    throw new NetworkError();
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     // 401 on anything but the login form itself = signed out (expired, or
     // an admin reset the password). Tell the app.
     if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
-    throw new Error(data.error ?? `Request failed (${res.status})`);
+    throw new HttpError(data.error ?? `Request failed (${res.status})`, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -80,6 +100,8 @@ export const api = {
     request<{ prediction: Prediction | null }>('GET', `/api/predictions?property_id=${propertyId}`),
   refreshPrediction: (propertyId: string) =>
     request<{ prediction: Prediction | null }>('POST', '/api/predictions/refresh', { property_id: propertyId }),
+
+  sync: (since: number) => request<SyncChanges>('GET', `/api/sync?since=${since}`),
 
   // ---- photos ----
   listPhotos: (owner: { pin_id: string } | { hunt_log_id: string }) =>

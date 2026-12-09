@@ -1,5 +1,7 @@
 // The main menu: things that aren't on the map.
-import { Bird, ChevronRight, KeyRound, LogOut, NotebookPen, Users } from 'lucide-react';
+import { Bird, ChevronRight, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
+import type { SyncStatus } from '../offline/sync';
+import { syncText } from './SyncChip';
 import type { User } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
 
@@ -10,10 +12,12 @@ interface Props {
   onUsers: () => void;
   onPassword: () => void;
   onSignOut: () => void;
+  sync: SyncStatus;
+  onSyncNow: () => void;
   onClose: () => void;
 }
 
-export function MenuSheet({ user, onHuntLogs, onForecast, onUsers, onPassword, onSignOut, onClose }: Props) {
+export function MenuSheet({ user, onHuntLogs, onForecast, onUsers, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
   const Row = ({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) => (
     <button type="button" className="menu-row" onClick={onClick}>
       {icon}
@@ -28,9 +32,18 @@ export function MenuSheet({ user, onHuntLogs, onForecast, onUsers, onPassword, o
         <Row icon={<Bird size={22} aria-hidden />} label="Duck forecast" onClick={onForecast} />
         <Row icon={<NotebookPen size={22} aria-hidden />} label="Hunt logs" onClick={onHuntLogs} />
         {user.role === 'admin' && <Row icon={<Users size={22} aria-hidden />} label="Hunters" onClick={onUsers} />}
+        <Row
+          icon={<RefreshCw size={22} aria-hidden className={sync.busy ? 'spin' : undefined} />}
+          label={sync.busy ? 'Syncing…' : 'Sync now'}
+          onClick={onSyncNow}
+        />
         <Row icon={<KeyRound size={22} aria-hidden />} label="Change password" onClick={onPassword} />
         <Row icon={<LogOut size={22} aria-hidden />} label="Sign out" onClick={onSignOut} />
       </nav>
+      <p className="hint">
+        {syncText(sync) ?? 'Everything on this phone is on the server.'}
+        {sync.lastSync ? ` Last synced ${new Date(sync.lastSync).toLocaleTimeString([], { timeStyle: 'short' })}.` : ''}
+      </p>
     </Sheet>
   );
 }

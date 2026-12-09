@@ -1,0 +1,270 @@
+// What the screens use to read and save data. It works the same with or
+// without signal:
+//
+//  - Reads come from the phone's database (instant, works offline).
+//  - Saves go into the phone's database right away AND into the outbox,
+//    then a sync is started. With no signal, the outbox just waits.
+//
+// So a save "succeeds" as soon as it's on the phone. If the server later
+// refuses it, the sync status shows why (see sync.ts).
+//
+// Only a few things need the server and stay online-only: managing hunters,
+// changing your password, looking up past weather, and refreshing the duck
+// forecast (the last downloaded forecast still shows offline).
+import {
+  boundaryAcres,
+  type HuntLog,
+  type HuntLogInput,
+  type Photo,
+  type PhotoInput,
+  type Pin,
+  type PinInput,
+  type Position,
+  type Prediction,
+  type Property,
+  type PropertyInput,
+  type User,
+} from '@ok-hunt/shared';
+import { api, NetworkError } from '../api';
+import { newId, nowIso } from '../ids';
+import { shrink } from '../photoShrink';
+import { clearAll, db, type OutboxEntry, type RecordStore } from './db';
+import { countPending, emitChange, sync } from './sync';
+
+let me: User | null = null;
+
+/**
+ * Get the phone's database ready for this person. If someone else's data is
+ * on the phone (a different person signed in), it's wiped first.
+ */
+export async function openStore(user: User) {
+  me = user;
+  const d = await db();
+  if ((await d.get('meta', 'userId')) !== user.id) {
+    await clearAll();
+    await d.put('meta', user.id, 'userId');
+  }
+  await countPending();
+}
+
+/** Sign-out: remove this person's data from the phone. */
+export async function closeStore() {
+  me = null;
+  await clearAll();
+}
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+
+// ---- Reading ----
+
+export async function listProperties(): Promise<Property[]> {
+  return (await (await db()).getAll('properties')).sort(byName);
+}
+
+export async function listPins(propertyId: string): Promise<Pin[]> {
+  return (await (await db()).getAll('pins')).filter((p) => p.property_id === propertyId).sort(byName);
+}
+
+export async function listHuntLogs(propertyId: string, pinId?: string): Promise<HuntLog[]> {
+  const logs = (await (await db()).getAll('hunt_logs')).filter(
+    (l) => l.property_id === propertyId && (!pinId || l.pin_id === pinId),
+  );
+  // Newest hunt first, like the server.
+  return logs.sort(
+    (a, b) =>
+      b.hunt_date.localeCompare(a.hunt_date) ||
+      (b.start_at ?? '').localeCompare(a.start_at ?? '') ||
+      b.created_at.localeCompare(a.created_at),
+  );
+}
+
+export async function listPhotos(owner: { pin_id: string } | { hunt_log_id: string }): Promise<Photo[]> {
+  const photos = (await (await db()).getAll('photos')).filter((p) =>
+    'pin_id' in owner ? p.pin_id === owner.pin_id : p.hunt_log_id === owner.hunt_log_id,
+  );
+  return photos.sort((a, b) => (a.taken_at ?? a.created_at).localeCompare(b.taken_at ?? b.created_at));
+}
+
+export async function listUsers(): Promise<User[]> {
+  return (await (await db()).getAll('users')).sort((a, b) => a.display_name.localeCompare(b.display_name));
+}
+
+/**
+ * Where to show a photo from: the copy on this phone if it isn't uploaded
+ * yet, otherwise the server (which the service worker caches for offline).
+ */
+export async function photoSrc(id: string): Promise<string> {
+  const blob = await (await db()).get('photo_blobs', id);
+  return blob ? URL.createObjectURL(blob) : api.photoUrl(id);
+}
+
+// ---- Saving ----
+
+/** Put a record in the phone's database and queue it for the server. */
+async function write<T extends { id: string }>(store: RecordStore, record: T, entry: Omit<OutboxEntry, 'store' | 'recordId'>) {
+  const d = await db();
+  const tx = d.transaction([store, 'outbox'], 'readwrite');
+  if (entry.method === 'DELETE') await tx.objectStore(store).delete(record.id);
+  else await tx.objectStore(store).put(record as never);
+  await tx.objectStore('outbox').add({ ...entry, store, recordId: record.id });
+  await tx.done;
+  await countPending();
+  emitChange();
+  void sync();
+  return record;
+}
+
+/** The fields every record has, filled in for a local save. */
+function meta(existing: { created_at: string; created_by: string | null; server_seq: string } | undefined, updatedAt: string) {
+  return {
+    created_at: existing?.created_at ?? updatedAt,
+    updated_at: updatedAt,
+    deleted_at: null,
+    created_by: existing?.created_by ?? me?.id ?? null,
+    updated_by: me?.id ?? null,
+    server_seq: existing?.server_seq ?? '0',
+  };
+}
+
+async function existing<S extends RecordStore>(store: S, id: string) {
+  return (await db()).get(store, id);
+}
+
+function deleteEntry(url: string): Omit<OutboxEntry, 'store' | 'recordId'> {
+  return { method: 'DELETE', url, body: { deleted_at: nowIso() } };
+}
+
+export async function saveProperty(id: string, input: PropertyInput): Promise<Property> {
+  const old = await existing('properties', id);
+  // The server works out the center and acres with PostGIS; work out close
+  // enough versions here so they show right away, even offline.
+  const ring = input.boundary?.type === 'Polygon' ? input.boundary.coordinates[0] : input.boundary?.coordinates[0]?.[0];
+  const center: Position | null = ring?.length
+    ? [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length]
+    : null;
+  const record: Property = {
+    ...meta(old, input.updated_at),
+    id,
+    name: input.name,
+    notes: input.notes,
+    timezone: input.timezone,
+    north_locations: input.north_locations,
+    boundary: input.boundary,
+    center: center ? { type: 'Point', coordinates: center } : null,
+    acres: input.boundary ? boundaryAcres(input.boundary) : null,
+  };
+  return write('properties', record, { method: 'PUT', url: `/api/properties/${id}`, body: input });
+}
+
+export async function deleteProperty(id: string) {
+  await write('properties', { id }, deleteEntry(`/api/properties/${id}`));
+}
+
+export async function savePin(id: string, input: PinInput): Promise<Pin> {
+  const old = await existing('pins', id);
+  const record: Pin = {
+    ...meta(old, input.updated_at),
+    ...input,
+    id,
+    created_by_name: old?.created_by_name ?? me?.display_name ?? null,
+  };
+  return write('pins', record, { method: 'PUT', url: `/api/pins/${id}`, body: input });
+}
+
+export async function deletePin(id: string) {
+  await write('pins', { id }, deleteEntry(`/api/pins/${id}`));
+}
+
+export async function saveHuntLog(id: string, input: HuntLogInput): Promise<HuntLog> {
+  const old = await existing('hunt_logs', id);
+  const pin = input.pin_id ? await existing('pins', input.pin_id) : undefined;
+  const { updated_at: _, ...fields } = input;
+  const record: HuntLog = {
+    ...meta(old, input.updated_at),
+    ...fields,
+    id,
+    created_by_name: old?.created_by_name ?? me?.display_name ?? null,
+    pin_name: pin?.name ?? null,
+  };
+  return write('hunt_logs', record, { method: 'PUT', url: `/api/hunt-logs/${id}`, body: input });
+}
+
+export async function deleteHuntLog(id: string) {
+  await write('hunt_logs', { id }, deleteEntry(`/api/hunt-logs/${id}`));
+}
+
+/**
+ * Add a photo: shrink it, keep the image on the phone, and queue two
+ * uploads (the record, then the image). It shows right away from the
+ * phone's copy; once uploaded, that copy is deleted to save space.
+ */
+export async function addPhoto(
+  file: File,
+  owner: { property_id: string; pin_id?: string; hunt_log_id?: string },
+): Promise<Photo> {
+  const { blob, width, height } = await shrink(file);
+  const id = newId();
+  const input: PhotoInput = {
+    updated_at: nowIso(),
+    property_id: owner.property_id,
+    pin_id: owner.pin_id ?? null,
+    hunt_log_id: owner.hunt_log_id ?? null,
+    caption: '',
+    // The file's date is usually when the photo was taken.
+    taken_at: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+    width,
+    height,
+  };
+  const record: Photo = {
+    ...input,
+    id,
+    has_file: true, // as far as this phone is concerned
+    mime_type: 'image/jpeg',
+    size_bytes: blob.size,
+    created_at: input.updated_at,
+    deleted_at: null,
+    created_by: me?.id ?? null,
+    created_by_name: me?.display_name ?? null,
+    server_seq: '0',
+  };
+  const d = await db();
+  const tx = d.transaction(['photos', 'photo_blobs', 'outbox'], 'readwrite');
+  await tx.objectStore('photos').put(record);
+  await tx.objectStore('photo_blobs').put(blob, id);
+  await tx.objectStore('outbox').add({ store: 'photos', recordId: id, method: 'PUT', url: `/api/photos/${id}`, body: input });
+  await tx.objectStore('outbox').add({ store: 'photos', recordId: id, method: 'PUT', url: `/api/photos/${id}/file`, photoFile: true });
+  await tx.done;
+  await countPending();
+  emitChange();
+  void sync();
+  return record;
+}
+
+export async function deletePhoto(id: string) {
+  await (await db()).delete('photo_blobs', id);
+  await write('photos', { id }, deleteEntry(`/api/photos/${id}`));
+}
+
+// ---- Duck forecast: online when possible, else the last one downloaded ----
+
+async function cachePrediction(propertyId: string, prediction: Prediction | null) {
+  if (prediction) await (await db()).put('predictions', prediction, propertyId);
+  return prediction;
+}
+
+/** Returns the forecast and whether it came from the phone's cache. */
+export async function getPrediction(propertyId: string): Promise<{ prediction: Prediction | null; cached: boolean }> {
+  try {
+    const { prediction } = await api.getPrediction(propertyId);
+    return { prediction: await cachePrediction(propertyId, prediction), cached: false };
+  } catch (err) {
+    if (!(err instanceof NetworkError)) throw err;
+    return { prediction: (await (await db()).get('predictions', propertyId)) ?? null, cached: true };
+  }
+}
+
+/** Download fresh weather and re-score. Needs signal. */
+export async function refreshPrediction(propertyId: string): Promise<Prediction | null> {
+  const { prediction } = await api.refreshPrediction(propertyId);
+  return cachePrediction(propertyId, prediction);
+}

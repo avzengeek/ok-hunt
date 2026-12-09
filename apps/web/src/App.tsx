@@ -18,6 +18,9 @@ import {
   type User,
 } from '@ok-hunt/shared';
 import { api } from './api';
+import * as store from './offline/store';
+import { clearRejected, getStatus, startAutoSync, sync } from './offline/sync';
+import { useDataVersion, useSyncStatus } from './offline/hooks';
 import { newId, nowIso } from './ids';
 import { MapView } from './map/MapView';
 import { PinSheet, type PinDraft } from './components/PinSheet';
@@ -31,6 +34,7 @@ import { HuntLogList } from './components/HuntLogList';
 import { Sheet } from './components/Sheet';
 import { ForecastSheet } from './components/ForecastSheet';
 import { TodayCard } from './components/TodayCard';
+import { SyncChip } from './components/SyncChip';
 import { Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
 
 type Mode =
@@ -95,6 +99,10 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   const [panel, setPanel] = useState<Panel | null>(null);
   const [logs, setLogs] = useState<HuntLog[]>([]);
   const [prediction, setPrediction] = useState<Prediction | null>(null);
+  // True when the forecast shown is the phone's saved copy (no signal).
+  const [predictionCached, setPredictionCached] = useState(false);
+  const version = useDataVersion();
+  const syncStatus = useSyncStatus();
   const [refreshing, setRefreshing] = useState(false);
   // Latest fix from the map's blue-dot tracker, if it's running.
   const lastFix = useRef<{ position: Position; at: number } | null>(null);
@@ -106,23 +114,42 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 4000);
   }, []);
 
-  // ---- Loading data ----
+  // ---- Syncing with the server (see offline/sync.ts) ----
+  useEffect(() => startAutoSync(), []);
+  // Tell the person about edits the server refused, once.
   useEffect(() => {
-    api
-      .listProperties()
-      .then((list) => {
-        setProperties(list);
-        if (!list.length) setPropertySheet('new'); // first run: create one
-        else if (!list.some((p) => p.id === recall('propertyId'))) setPropertyId(list[0].id);
-      })
-      .catch((err) => showToast(`Could not load properties: ${err.message}`));
-  }, [showToast]);
+    if (syncStatus.rejected.length) {
+      showToast(syncStatus.rejected.join(' '));
+      clearRejected();
+    }
+  }, [syncStatus.rejected, showToast]);
+
+  // ---- Loading data ----
+  // Everything is read from the phone's database (see offline/store.ts), and
+  // re-read whenever `version` changes: after a save here, or when a sync
+  // brings in someone else's changes.
+  const firstRunChecked = useRef(false);
+  useEffect(() => {
+    store.listProperties().then((list) => {
+      setProperties(list);
+      if (list.length && !list.some((p) => p.id === recall('propertyId'))) setPropertyId(list[0].id);
+      if (!list.length) setPropertyId(null);
+    });
+  }, [version]);
+
+  // First run: offer to create a property, but only once the server has
+  // answered (a new phone's database is empty until its first download).
+  useEffect(() => {
+    if (firstRunChecked.current || !syncStatus.lastSync) return;
+    firstRunChecked.current = true;
+    store.listProperties().then((list) => !list.length && setPropertySheet('new'));
+  }, [syncStatus.lastSync]);
 
   useEffect(() => {
     if (!propertyId) return setPins([]);
     remember('propertyId', propertyId);
-    api.listPins(propertyId).then(setPins).catch((err) => showToast(`Could not load pins: ${err.message}`));
-  }, [propertyId, showToast]);
+    store.listPins(propertyId).then(setPins);
+  }, [propertyId, version]);
 
   // Track the zoom level, to tell people when an overlay needs them to zoom in.
   useEffect(() => {
@@ -161,8 +188,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   const refreshForecast = useCallback(async (id: string) => {
     setRefreshing(true);
     try {
-      const { prediction } = await api.refreshPrediction(id);
-      setPrediction(prediction);
+      setPrediction(await store.refreshPrediction(id));
+      setPredictionCached(false);
     } catch (err) {
       showToast(`Could not update the forecast: ${(err as Error).message}`);
     } finally {
@@ -174,12 +201,13 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     setPrediction(null);
     if (!propertyId) return;
     let cancelled = false;
-    api.getPrediction(propertyId).then(({ prediction }) => {
+    store.getPrediction(propertyId).then(({ prediction, cached }) => {
       if (cancelled) return;
       setPrediction(prediction);
+      setPredictionCached(cached);
       // A brand-new property has no forecast until the worker's next run:
-      // ask for one now (only works once it has a boundary).
-      if (!prediction && properties.find((p) => p.id === propertyId)?.boundary) void refreshForecast(propertyId);
+      // ask for one now (only works once it has a boundary, and with signal).
+      if (!prediction && !cached && properties.find((p) => p.id === propertyId)?.boundary) void refreshForecast(propertyId);
     }, () => {});
     return () => void (cancelled = true);
     // Re-check when the boundary changes (drawing one makes a forecast possible).
@@ -189,14 +217,18 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   // suggestions reflect pins edited since it was loaded.
   useEffect(() => {
     if (panel?.kind !== 'forecast' || !propertyId) return;
-    api.getPrediction(propertyId).then(({ prediction }) => prediction && setPrediction(prediction), () => {});
+    store.getPrediction(propertyId).then(({ prediction, cached }) => {
+      if (!prediction) return;
+      setPrediction(prediction);
+      setPredictionCached(cached);
+    }, () => {});
   }, [panel?.kind, propertyId]);
 
   // ---- Hunt logs ----
   useEffect(() => {
     if (panel?.kind !== 'logs' || !propertyId) return;
-    api.listHuntLogs(propertyId).then(setLogs, (err) => showToast(`Could not load hunt logs: ${err.message}`));
-  }, [panel?.kind, propertyId, showToast]);
+    store.listHuntLogs(propertyId).then(setLogs);
+  }, [panel?.kind, propertyId, version]);
 
   /** Leave the log form: back to where it was opened from. */
   function closeLog(back: 'logs' | 'pin' | null, pinId?: string | null) {
@@ -208,7 +240,13 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   }
 
   async function signOut() {
+    // Signing out wipes this phone's copy of the data. Edits that haven't
+    // reached the server yet would be lost, so try to send them first.
+    if (syncStatus.pending) await sync();
+    const left = getStatus().pending;
+    if (left && !confirm(`${left} change${left === 1 ? '' : 's'} on this phone haven't reached the server yet (no signal?). Sign out anyway and lose them?`)) return;
     await api.logout().catch(() => {});
+    await store.closeStore();
     onSignOut();
   }
 
@@ -239,7 +277,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     setSaving(true);
     try {
       const existing = pins.find((p) => p.id === d.id);
-      const { applied, record } = await api.savePin(d.id, {
+      await store.savePin(d.id, {
         property_id: propertyId,
         type: d.type,
         name: d.name,
@@ -249,8 +287,6 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         attributes: existing?.attributes ?? {},
         updated_at: nowIso(),
       });
-      if (!applied) showToast('Someone changed this pin more recently — showing their version.');
-      setPins((list) => [...list.filter((p) => p.id !== record.id), record].filter((p) => !p.deleted_at));
       setPinDraft(null);
     } catch (err) {
       showToast(`Save failed: ${(err as Error).message}`);
@@ -261,8 +297,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
   async function deletePin(id: string) {
     try {
-      await api.deletePin(id);
-      setPins((list) => list.filter((p) => p.id !== id));
+      await store.deletePin(id);
       setPinDraft(null);
     } catch (err) {
       showToast(`Delete failed: ${(err as Error).message}`);
@@ -298,8 +333,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         property && propertySheet === 'edit'
           ? propertyInput(property, fields)
           : { ...fields, timezone: 'America/Chicago', boundary: null, updated_at: nowIso() };
-      const { record } = await api.saveProperty(id, input);
-      setProperties((list) => [...list.filter((p) => p.id !== id), record].sort((a, b) => a.name.localeCompare(b.name)));
+      remember('propertyId', id); // so the reload after saving selects it
+      const record = await store.saveProperty(id, input);
       setPropertyId(id);
       setPropertySheet(null);
       if (!record.boundary) showToast('Next: open the property menu, choose Edit property, then Draw boundary.');
@@ -316,8 +351,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     try {
       // A GeoJSON polygon ring must end where it starts.
       const ring = [...points, points[0]];
-      const { record } = await api.saveProperty(property.id, propertyInput(property, { boundary: { type: 'Polygon', coordinates: [ring] } }));
-      setProperties((list) => list.map((p) => (p.id === record.id ? record : p)));
+      const record = await store.saveProperty(property.id, propertyInput(property, { boundary: { type: 'Polygon', coordinates: [ring] } }));
       setMode({ kind: 'browse' });
       showToast(`Boundary saved. ${record.acres?.toLocaleString()} acres.`);
     } catch (err) {
@@ -330,9 +364,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   async function deleteProperty() {
     if (!property) return;
     try {
-      await api.deleteProperty(property.id);
+      await store.deleteProperty(property.id);
       const rest = properties.filter((p) => p.id !== property.id);
-      setProperties(rest);
       setPropertyId(rest[0]?.id ?? null);
       setPropertySheet(rest.length ? null : 'new');
     } catch (err) {
@@ -403,6 +436,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
       {mode.kind === 'browse' && !anySheet && (
         <div className="top-stack">
+          <SyncChip status={syncStatus} onClick={() => setPanel({ kind: 'menu' })} />
           {prediction && property && (
             <TodayCard prediction={prediction} timezone={property.timezone} onOpen={() => setPanel({ kind: 'forecast' })} />
           )}
@@ -536,6 +570,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           onUsers={() => setPanel({ kind: 'users' })}
           onPassword={() => setPanel({ kind: 'password' })}
           onSignOut={signOut}
+          sync={syncStatus}
+          onSyncNow={() => void sync({ full: true })}
           onClose={() => setPanel(null)}
         />
       )}
@@ -579,6 +615,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         <ForecastSheet
           property={property}
           prediction={prediction}
+          cached={predictionCached}
           refreshing={refreshing}
           onRefresh={() => refreshForecast(property.id)}
           onOpenPin={(pinId) => {
