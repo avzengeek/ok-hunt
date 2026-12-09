@@ -10,7 +10,7 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://okhunt:okhunt@127.0.0.1:5432/okhunt',
   /** Where downloaded map tiles are cached on disk. */
   tileCacheDir: process.env.TILE_CACHE_DIR ?? path.join(repoRoot, 'data/tiles'),
-  /** Uploaded photos (used from Milestone 2 on). */
+  /** Uploaded photos. */
   photosDir: process.env.PHOTOS_DIR ?? path.join(repoRoot, 'data/photos'),
   tileUserAgent: process.env.TILE_USER_AGENT ?? 'ok-hunt self-hosted map (private use)',
   /** Built web app (apps/web/dist). If present, the server serves it too. */

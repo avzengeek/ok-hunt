@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, InjectOptions } from 'fastify';
 import { connect, type Sql } from '../src/db';
 import { runMigrations } from '../src/migrate';
 import { ensureOwnerUser } from '../src/users';
@@ -30,11 +30,45 @@ const bowTie = {
 
 const at = (iso: string) => new Date(iso).toISOString();
 
+/** The session token from a response's Set-Cookie header. */
+function sessionCookie(res: { cookies: { name: string; value: string }[] }) {
+  const c = res.cookies.find((x) => x.name === 'okhunt_session');
+  if (!c) throw new Error('no session cookie');
+  return c.value;
+}
+
+/** A fake Open-Meteo: one day of hourly data where each value encodes the hour. */
+function fakeOpenMeteo(calls: string[]): typeof fetch {
+  return (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    calls.push(url.toString());
+    const date = url.searchParams.get('start_date')!;
+    const hours = Array.from({ length: 24 }, (_, h) => h);
+    return Response.json({
+      hourly: {
+        time: hours.map((h) => `${date}T${String(h).padStart(2, '0')}:00`),
+        temperature_2m: hours.map((h) => h - 5),         // 07:00 -> 2 °C
+        wind_speed_10m: hours.map(() => 4.5),
+        wind_direction_10m: hours.map(() => 359.6),       // rounds to 0 (north)
+        pressure_msl: hours.map(() => 1021.4),
+        cloud_cover: hours.map(() => 75),
+        precipitation: hours.map((h) => (h === 7 ? null : 0)),
+      },
+    });
+  }) as typeof fetch;
+}
+
 describe.skipIf(!url)('API', () => {
   let sql: Sql;
   let app: FastifyInstance;
   let tileDir: string;
+  let photoDir: string;
   const upstreamCalls: string[] = [];
+  const weatherCalls: string[] = [];
+  /** Session cookie of the admin set up in beforeAll. */
+  let adminCookie = '';
+  /** Like app.inject, but signed in as the admin (unless cookies are given). */
+  const api = (o: InjectOptions) => app.inject({ ...o, cookies: o.cookies ?? { okhunt_session: adminCookie } });
 
   beforeAll(async () => {
     sql = connect(url!);
@@ -42,8 +76,11 @@ describe.skipIf(!url)('API', () => {
     await runMigrations(sql);
     await ensureOwnerUser(sql);
     tileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'okhunt-tiles-'));
+    photoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'okhunt-photos-'));
     app = await buildApp({
       sql,
+      photos: { dir: photoDir },
+      weather: { fetchFn: fakeOpenMeteo(weatherCalls) },
       tiles: {
         cacheDir: tileDir,
         userAgent: 'test',
@@ -58,12 +95,21 @@ describe.skipIf(!url)('API', () => {
         }) as typeof fetch,
       },
     });
+    // First-run setup makes the admin used by most tests.
+    const setup = await app.inject({
+      method: 'POST',
+      url: '/api/auth/setup',
+      payload: { username: 'Kai', display_name: 'Kai', password: 'correct horse battery' },
+    });
+    expect(setup.statusCode).toBe(200);
+    adminCookie = sessionCookie(setup);
   });
 
   afterAll(async () => {
     await app?.close();
     await sql?.end();
     if (tileDir) await fs.rm(tileDir, { recursive: true, force: true });
+    if (photoDir) await fs.rm(photoDir, { recursive: true, force: true });
   });
 
   const propertyId = randomUUID();
@@ -74,7 +120,7 @@ describe.skipIf(!url)('API', () => {
   });
 
   it('creates a property with a boundary and computes acres + center', async () => {
-    const res = await app.inject({
+    const res = await api({
       method: 'PUT',
       url: `/api/properties/${propertyId}`,
       payload: { name: 'Test Ranch', boundary: square, updated_at: at('2026-01-01T10:00:00Z') },
@@ -91,7 +137,7 @@ describe.skipIf(!url)('API', () => {
   });
 
   it('rejects a self-crossing boundary with a readable message', async () => {
-    const res = await app.inject({
+    const res = await api({
       method: 'PUT',
       url: `/api/properties/${randomUUID()}`,
       payload: { name: 'Bad', boundary: bowTie, updated_at: at('2026-01-01T10:00:00Z') },
@@ -112,29 +158,29 @@ describe.skipIf(!url)('API', () => {
   });
 
   it('creates and lists a pin with its wind directions and creator', async () => {
-    const put = await app.inject({ method: 'PUT', url: `/api/pins/${pinId}`, payload: pinBody() });
+    const put = await api({ method: 'PUT', url: `/api/pins/${pinId}`, payload: pinBody() });
     expect(put.statusCode).toBe(200);
-    const list = await app.inject({ method: 'GET', url: `/api/pins?property_id=${propertyId}` });
+    const list = await api({ method: 'GET', url: `/api/pins?property_id=${propertyId}` });
     const pins = list.json();
     expect(pins).toHaveLength(1);
     expect(pins[0].good_winds).toEqual(['N', 'NW']);
     expect(pins[0].geom.coordinates).toEqual([-97.055, 36.125]);
-    expect(pins[0].created_by_name).toBe('Owner');
+    expect(pins[0].created_by_name).toBe('Kai'); // the owner, renamed at setup
   });
 
   it('is idempotent: sending the same upsert twice makes one pin', async () => {
-    await app.inject({ method: 'PUT', url: `/api/pins/${pinId}`, payload: pinBody() });
-    const list = await app.inject({ method: 'GET', url: `/api/pins?property_id=${propertyId}` });
+    await api({ method: 'PUT', url: `/api/pins/${pinId}`, payload: pinBody() });
+    const list = await api({ method: 'GET', url: `/api/pins?property_id=${propertyId}` });
     expect(list.json()).toHaveLength(1);
   });
 
   it('last-write-wins: an OLDER edit does not overwrite a newer one', async () => {
-    const newer = await app.inject({
+    const newer = await api({
       method: 'PUT', url: `/api/pins/${pinId}`,
       payload: pinBody({ name: 'Newer name', updated_at: at('2026-01-03T10:00:00Z') }),
     });
     expect(newer.json().applied).toBe(true);
-    const older = await app.inject({
+    const older = await api({
       method: 'PUT', url: `/api/pins/${pinId}`,
       payload: pinBody({ name: 'Stale offline edit', updated_at: at('2026-01-02T12:00:00Z') }),
     });
@@ -143,9 +189,9 @@ describe.skipIf(!url)('API', () => {
   });
 
   it('rejects unknown pin types and bad coordinates', async () => {
-    const badType = await app.inject({ method: 'PUT', url: `/api/pins/${randomUUID()}`, payload: pinBody({ type: 'ufo' }) });
+    const badType = await api({ method: 'PUT', url: `/api/pins/${randomUUID()}`, payload: pinBody({ type: 'ufo' }) });
     expect(badType.statusCode).toBe(400);
-    const badPoint = await app.inject({
+    const badPoint = await api({
       method: 'PUT', url: `/api/pins/${randomUUID()}`,
       payload: pinBody({ geom: { type: 'Point', coordinates: [200, 36] } }),
     });
@@ -153,15 +199,15 @@ describe.skipIf(!url)('API', () => {
   });
 
   it('soft-deletes a pin, and a later edit does not bring it back', async () => {
-    const del = await app.inject({
+    const del = await api({
       method: 'DELETE', url: `/api/pins/${pinId}`, payload: { deleted_at: at('2026-01-04T10:00:00Z') },
     });
     expect(del.json().record.deleted_at).toBeTruthy();
-    const edit = await app.inject({
+    const edit = await api({
       method: 'PUT', url: `/api/pins/${pinId}`, payload: pinBody({ updated_at: at('2026-01-05T10:00:00Z') }),
     });
     expect(edit.json().applied).toBe(false);
-    const list = await app.inject({ method: 'GET', url: `/api/pins?property_id=${propertyId}` });
+    const list = await api({ method: 'GET', url: `/api/pins?property_id=${propertyId}` });
     expect(list.json()).toHaveLength(0);
     // Still in the database as a tombstone (other devices need to learn about the delete).
     const [row] = await sql`SELECT deleted_at FROM pins WHERE id = ${pinId}`;
@@ -170,13 +216,13 @@ describe.skipIf(!url)('API', () => {
 
   it('deleting a property also soft-deletes its pins', async () => {
     const p2 = randomUUID();
-    await app.inject({ method: 'PUT', url: `/api/properties/${p2}`, payload: { name: 'Lease', updated_at: at('2026-01-01T00:00:00Z') } });
+    await api({ method: 'PUT', url: `/api/properties/${p2}`, payload: { name: 'Lease', updated_at: at('2026-01-01T00:00:00Z') } });
     const pin = randomUUID();
-    await app.inject({ method: 'PUT', url: `/api/pins/${pin}`, payload: pinBody({ property_id: p2 }) });
-    await app.inject({ method: 'DELETE', url: `/api/properties/${p2}`, payload: { deleted_at: at('2026-02-01T00:00:00Z') } });
+    await api({ method: 'PUT', url: `/api/pins/${pin}`, payload: pinBody({ property_id: p2 }) });
+    await api({ method: 'DELETE', url: `/api/properties/${p2}`, payload: { deleted_at: at('2026-02-01T00:00:00Z') } });
     const [row] = await sql`SELECT deleted_at FROM pins WHERE id = ${pin}`;
     expect(row.deleted_at).toBeTruthy();
-    const props = await app.inject({ method: 'GET', url: '/api/properties' });
+    const props = await api({ method: 'GET', url: '/api/properties' });
     expect(props.json().map((p: { id: string }) => p.id)).not.toContain(p2);
   });
 
@@ -197,7 +243,7 @@ describe.skipIf(!url)('API', () => {
     it('passes Oklahoma parcels through without storing them', async () => {
       const before = upstreamCalls.length;
       for (let i = 0; i < 2; i++) {
-        const res = await app.inject({ method: 'GET', url: '/api/tiles/ok-parcels/14/3685/6530' });
+        const res = await api({ method: 'GET', url: '/api/tiles/ok-parcels/14/3685/6530' });
         expect(res.statusCode).toBe(200);
         expect(res.headers['x-tile-cache']).toBe('PASS');
       }
@@ -209,13 +255,13 @@ describe.skipIf(!url)('API', () => {
     });
 
     it('never serves or caches an error message as a tile', async () => {
-      const res = await app.inject({ method: 'GET', url: '/api/tiles/plss/1/1/0' });
+      const res = await api({ method: 'GET', url: '/api/tiles/plss/1/1/0' });
       expect(res.statusCode).toBe(502);
       await expect(fs.stat(path.join(tileDir, 'plss/1/1/0'))).rejects.toThrow();
     });
 
     it('fetches a tile once, then serves it from the disk cache', async () => {
-      const first = await app.inject({ method: 'GET', url: '/api/tiles/usgs-imagery/12/900/1600' });
+      const first = await api({ method: 'GET', url: '/api/tiles/usgs-imagery/12/900/1600' });
       expect(first.statusCode).toBe(200);
       expect(first.headers['x-tile-cache']).toBe('MISS');
       expect(first.headers['content-type']).toBe('image/png');
@@ -223,19 +269,304 @@ describe.skipIf(!url)('API', () => {
       expect(upstreamCalls.at(-1)).toContain('/tile/12/1600/900');
 
       const calls = upstreamCalls.length;
-      const second = await app.inject({ method: 'GET', url: '/api/tiles/usgs-imagery/12/900/1600' });
+      const second = await api({ method: 'GET', url: '/api/tiles/usgs-imagery/12/900/1600' });
       expect(second.headers['x-tile-cache']).toBe('HIT');
       expect(upstreamCalls.length).toBe(calls);
     });
 
     it('passes through 404s and rejects bad requests', async () => {
-      expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/1/0/0' })).statusCode).toBe(404);
+      expect((await api({ method: 'GET', url: '/api/tiles/usgs-topo/1/0/0' })).statusCode).toBe(404);
       // Upstream unreachable (no internet) → 502, not a crash.
-      expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/3/0/0' })).statusCode).toBe(502);
-      expect((await app.inject({ method: 'GET', url: '/api/tiles/google/1/0/0' })).statusCode).toBe(404);
-      expect((await app.inject({ method: 'GET', url: '/api/tiles/constructor/1/0/0' })).statusCode).toBe(404);
-      expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/2/9/0' })).statusCode).toBe(400);
-      expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/2/..%2F/0' })).statusCode).toBe(400);
+      expect((await api({ method: 'GET', url: '/api/tiles/usgs-topo/3/0/0' })).statusCode).toBe(502);
+      expect((await api({ method: 'GET', url: '/api/tiles/google/1/0/0' })).statusCode).toBe(404);
+      expect((await api({ method: 'GET', url: '/api/tiles/constructor/1/0/0' })).statusCode).toBe(404);
+      expect((await api({ method: 'GET', url: '/api/tiles/usgs-topo/2/9/0' })).statusCode).toBe(400);
+      expect((await api({ method: 'GET', url: '/api/tiles/usgs-topo/2/..%2F/0' })).statusCode).toBe(400);
+    });
+  });
+
+  // ------------------------------------------------------------------ accounts
+  describe('accounts', () => {
+    const memberPassword = 'duck season 2026';
+    let memberId = '';
+
+    it('refuses API calls without a session, but not health/status', async () => {
+      const anon = { cookies: {} };
+      expect((await api({ method: 'GET', url: '/api/properties', ...anon })).statusCode).toBe(401);
+      expect((await api({ method: 'GET', url: '/api/tiles/usgs-topo/2/0/0', ...anon })).statusCode).toBe(401);
+      expect((await api({ method: 'GET', url: '/api/properties', cookies: { okhunt_session: 'forged' } })).statusCode).toBe(401);
+      const status = await api({ method: 'GET', url: '/api/auth/status', ...anon });
+      expect(status.json()).toEqual({ setup_needed: false, user: null });
+    });
+
+    it('only allows first-run setup once', async () => {
+      const again = await api({
+        method: 'POST', url: '/api/auth/setup', cookies: {},
+        payload: { username: 'mallory', display_name: 'M', password: 'takeover1234' },
+      });
+      expect(again.statusCode).toBe(409);
+    });
+
+    it('stores a scrypt hash, never the password', async () => {
+      const [row] = await sql`SELECT username, password_hash FROM users WHERE username = 'kai'`;
+      expect(row.password_hash).toMatch(/^scrypt\$/);
+      expect(row.password_hash).not.toContain('correct horse');
+    });
+
+    it('lets the admin create a member, who can then log in', async () => {
+      const res = await api({
+        method: 'POST', url: '/api/users',
+        payload: { username: 'Sam', display_name: 'Sam', password: memberPassword },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ username: 'sam', role: 'member', disabled: false });
+      memberId = res.json().id;
+
+      const dup = await api({ method: 'POST', url: '/api/users', payload: { username: 'sam', display_name: 'Other', password: 'whatever123' } });
+      expect(dup.statusCode).toBe(409);
+
+      const login = await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'SAM', password: memberPassword } });
+      expect(login.statusCode).toBe(200);
+      const status = await api({ method: 'GET', url: '/api/auth/status', cookies: { okhunt_session: sessionCookie(login) } });
+      expect(status.json().user).toMatchObject({ username: 'sam', role: 'member' });
+    });
+
+    it('does not let members manage users', async () => {
+      const login = await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: memberPassword } });
+      const asSam = { okhunt_session: sessionCookie(login) };
+      const create = await api({ method: 'POST', url: '/api/users', cookies: asSam, payload: { username: 'x1', display_name: 'X', password: 'abcdefgh1' } });
+      expect(create.statusCode).toBe(403);
+      // Members can still see the list (to pick hunters on a log).
+      expect((await api({ method: 'GET', url: '/api/users', cookies: asSam })).json()).toHaveLength(2);
+    });
+
+    it('rejects a wrong password with one vague message', async () => {
+      const wrong = await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: 'nope-nope' } });
+      const nobody = await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'nobody', password: 'nope-nope' } });
+      expect(wrong.statusCode).toBe(401);
+      expect(nobody.json().error).toBe(wrong.json().error);
+    });
+
+    it('changing your password signs out your other devices', async () => {
+      const phone = sessionCookie(await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: memberPassword } }));
+      const laptop = sessionCookie(await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: memberPassword } }));
+      const bad = await api({
+        method: 'POST', url: '/api/auth/password', cookies: { okhunt_session: phone },
+        payload: { current_password: 'wrong-one', new_password: 'new password 1' },
+      });
+      expect(bad.statusCode).toBe(400);
+      const ok = await api({
+        method: 'POST', url: '/api/auth/password', cookies: { okhunt_session: phone },
+        payload: { current_password: memberPassword, new_password: 'new password 1' },
+      });
+      expect(ok.statusCode).toBe(200);
+      expect((await api({ method: 'GET', url: '/api/properties', cookies: { okhunt_session: laptop } })).statusCode).toBe(401);
+      expect((await api({ method: 'GET', url: '/api/properties', cookies: { okhunt_session: sessionCookie(ok) } })).statusCode).toBe(200);
+    });
+
+    it('disabling a user blocks login and ends their sessions', async () => {
+      const s = sessionCookie(await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: 'new password 1' } }));
+      const res = await api({ method: 'PATCH', url: `/api/users/${memberId}`, payload: { disabled: true } });
+      expect(res.json().disabled).toBe(true);
+      expect((await api({ method: 'GET', url: '/api/properties', cookies: { okhunt_session: s } })).statusCode).toBe(401);
+      const login = await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: 'new password 1' } });
+      expect(login.statusCode).toBe(401);
+      // Re-enable + admin password reset works.
+      await api({ method: 'PATCH', url: `/api/users/${memberId}`, payload: { disabled: false, password: 'reset by kai 1' } });
+      const again = await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: 'reset by kai 1' } });
+      expect(again.statusCode).toBe(200);
+    });
+
+    it("won't let the admin lock themself out", async () => {
+      const [me] = await sql`SELECT id FROM users WHERE username = 'kai'`;
+      const res = await api({ method: 'PATCH', url: `/api/users/${me.id}`, payload: { disabled: true } });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('logs out', async () => {
+      const s = sessionCookie(await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'sam', password: 'reset by kai 1' } }));
+      await api({ method: 'POST', url: '/api/auth/logout', cookies: { okhunt_session: s } });
+      expect((await api({ method: 'GET', url: '/api/properties', cookies: { okhunt_session: s } })).statusCode).toBe(401);
+    });
+
+    it('rate-limits repeated wrong passwords', async () => {
+      const tries = [];
+      for (let i = 0; i < 11; i++) {
+        tries.push((await api({ method: 'POST', url: '/api/auth/login', cookies: {}, payload: { username: 'ratelimited', password: 'guess' + i } })).statusCode);
+      }
+      expect(tries.slice(0, 10).every((c) => c === 401)).toBe(true);
+      expect(tries[10]).toBe(429);
+    });
+  });
+
+  // ------------------------------------------------------------------ hunt logs
+  describe('hunt logs', () => {
+    const logId = randomUUID();
+    const blindId = randomUUID();
+    const logBody = (over: Record<string, unknown> = {}) => ({
+      property_id: propertyId,
+      pin_id: blindId,
+      hunt_date: '2026-12-05',
+      start_at: '2026-12-05T12:45:00Z',
+      end_at: '2026-12-05T16:30:00Z',
+      species: ['waterfowl'],
+      wind_dir_deg: 340,
+      wind_speed_ms: 5.4,
+      temp_c: -2,
+      pressure_hpa: 1024,
+      weather_source: 'auto',
+      harvests: [{ species: 'Mallard', count: 3, sex: 'male' }, { species: 'Gadwall', count: 1 }],
+      waterfowl: {
+        ducks_seen: 120, ducks_harvested: 4, species: ['mallard', 'gadwall'],
+        flight_first_light: 'high', flight_mid_morning: 'medium', worked_decoys: 'yes', water_condition: 'partial_ice',
+      },
+      updated_at: at('2026-12-05T17:00:00Z'),
+      ...over,
+    });
+
+    beforeAll(async () => {
+      await api({ method: 'PUT', url: `/api/pins/${blindId}`, payload: pinBody({ name: 'Slough blind', updated_at: at('2026-12-01T00:00:00Z') }) });
+    });
+
+    it('saves a waterfowl log with harvests as one record', async () => {
+      const res = await api({ method: 'PUT', url: `/api/hunt-logs/${logId}`, payload: logBody() });
+      expect(res.statusCode).toBe(200);
+      const log = res.json().record;
+      expect(log.hunt_date).toBe('2026-12-05');
+      expect(log.pin_name).toBe('Slough blind');
+      expect(log.created_by_name).toBe('Kai');
+      expect(log.harvests).toEqual([
+        { species: 'Mallard', count: 3, sex: 'male', notes: '' },
+        { species: 'Gadwall', count: 1, sex: null, notes: '' },
+      ]);
+      expect(log.waterfowl).toMatchObject({ ducks_seen: 120, flight_first_light: 'high', flight_afternoon: null, water_condition: 'partial_ice' });
+    });
+
+    it('lists logs by property and by pin', async () => {
+      const byProp = await api({ method: 'GET', url: `/api/hunt-logs?property_id=${propertyId}` });
+      expect(byProp.json()).toHaveLength(1);
+      const byPin = await api({ method: 'GET', url: `/api/hunt-logs?property_id=${propertyId}&pin_id=${randomUUID()}` });
+      expect(byPin.json()).toHaveLength(0);
+    });
+
+    it('ignores an older edit, including its waterfowl details', async () => {
+      const older = await api({
+        method: 'PUT', url: `/api/hunt-logs/${logId}`,
+        payload: logBody({ notes: 'stale', waterfowl: null, updated_at: at('2026-12-05T16:00:00Z') }),
+      });
+      expect(older.json().applied).toBe(false);
+      expect(older.json().record.notes).toBe('');
+      expect(older.json().record.waterfowl.ducks_seen).toBe(120);
+    });
+
+    it('drops the waterfowl details when a newer edit removes them', async () => {
+      const res = await api({
+        method: 'PUT', url: `/api/hunt-logs/${logId}`,
+        payload: logBody({ species: ['deer'], waterfowl: null, updated_at: at('2026-12-06T08:00:00Z') }),
+      });
+      expect(res.json().record.waterfowl).toBeNull();
+    });
+
+    it('rejects bad logs', async () => {
+      const otherProp = randomUUID();
+      await api({ method: 'PUT', url: `/api/properties/${otherProp}`, payload: { name: 'Elsewhere', updated_at: at('2026-01-01T00:00:00Z') } });
+      const wrongPin = await api({ method: 'PUT', url: `/api/hunt-logs/${randomUUID()}`, payload: logBody({ property_id: otherProp }) });
+      expect(wrongPin.statusCode).toBe(400);
+      const backwards = await api({ method: 'PUT', url: `/api/hunt-logs/${randomUUID()}`, payload: logBody({ end_at: '2026-12-05T10:00:00Z' }) });
+      expect(backwards.statusCode).toBe(400);
+      const badFlight = await api({
+        method: 'PUT', url: `/api/hunt-logs/${randomUUID()}`,
+        payload: logBody({ waterfowl: { flight_first_light: 'insane' } }),
+      });
+      expect(badFlight.statusCode).toBe(400);
+    });
+
+    it('soft-deletes a log', async () => {
+      const del = await api({ method: 'DELETE', url: `/api/hunt-logs/${logId}`, payload: { deleted_at: at('2026-12-07T00:00:00Z') } });
+      expect(del.json().applied).toBe(true);
+      expect((await api({ method: 'GET', url: `/api/hunt-logs?property_id=${propertyId}` })).json()).toHaveLength(0);
+    });
+  });
+
+  // ------------------------------------------------------------------ weather
+  describe('weather', () => {
+    it('returns the nearest hour from the forecast API for recent times', async () => {
+      const time = new Date(Date.now() - 2 * 86400_000);
+      time.setUTCHours(7, 20, 0, 0); // nearest hour: 07:00
+      const res = await api({ method: 'GET', url: `/api/weather/at?lat=36.1251&lon=-97.0551&time=${time.toISOString()}` });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        temp_c: 2, wind_speed_ms: 4.5, wind_dir_deg: 0, pressure_hpa: 1021.4, cloud_pct: 75, precip_mm: null,
+        source: 'open-meteo-forecast',
+      });
+      expect(res.json().time).toMatch(/T07:00:00/);
+      expect(weatherCalls.at(-1)).toContain('api.open-meteo.com');
+      expect(weatherCalls.at(-1)).toContain('latitude=36.13');
+    });
+
+    it('uses the archive API for old dates, and caches the day', async () => {
+      const before = weatherCalls.length;
+      for (const hour of ['12', '15']) {
+        const res = await api({ method: 'GET', url: `/api/weather/at?lat=36.12&lon=-97.05&time=2024-11-20T${hour}:00:00Z` });
+        expect(res.json().source).toBe('open-meteo-archive');
+      }
+      expect(weatherCalls.length - before).toBe(1);
+      expect(weatherCalls.at(-1)).toContain('archive-api.open-meteo.com');
+    });
+
+    it('rejects far-future times and bad coordinates', async () => {
+      expect((await api({ method: 'GET', url: '/api/weather/at?lat=36&lon=-97&time=2099-01-01T00:00:00Z' })).statusCode).toBe(400);
+      expect((await api({ method: 'GET', url: '/api/weather/at?lat=360&lon=-97&time=2024-01-01T00:00:00Z' })).statusCode).toBe(400);
+    });
+  });
+
+  // ------------------------------------------------------------------ photos
+  describe('photos', () => {
+    const photoId = randomUUID();
+    const photoPin = randomUUID();
+    // The smallest valid-looking JPEG start: FF D8 FF + some bytes.
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]);
+
+    beforeAll(async () => {
+      await api({ method: 'PUT', url: `/api/pins/${photoPin}`, payload: pinBody({ type: 'trail_camera', name: 'Cam 1' }) });
+    });
+
+    it('saves a record, then the image, then serves it back', async () => {
+      const rec = await api({
+        method: 'PUT', url: `/api/photos/${photoId}`,
+        payload: { property_id: propertyId, pin_id: photoPin, caption: 'Big 8', updated_at: at('2026-12-01T00:00:00Z') },
+      });
+      expect(rec.json().record).toMatchObject({ has_file: false, caption: 'Big 8', created_by_name: 'Kai' });
+
+      const up = await api({ method: 'PUT', url: `/api/photos/${photoId}/file`, headers: { 'content-type': 'image/jpeg' }, payload: jpeg });
+      expect(up.statusCode).toBe(200);
+      expect(up.json()).toMatchObject({ has_file: true, mime_type: 'image/jpeg', size_bytes: jpeg.length });
+
+      const file = await api({ method: 'GET', url: `/api/photos/${photoId}/file` });
+      expect(file.headers['content-type']).toBe('image/jpeg');
+      expect(file.rawPayload.equals(jpeg)).toBe(true);
+      expect((await api({ method: 'GET', url: `/api/photos/${photoId}/file`, cookies: {} })).statusCode).toBe(401);
+
+      const list = await api({ method: 'GET', url: `/api/photos?pin_id=${photoPin}` });
+      expect(list.json()).toHaveLength(1);
+    });
+
+    it('rejects files that are not what they claim', async () => {
+      const fake = await api({ method: 'PUT', url: `/api/photos/${photoId}/file`, headers: { 'content-type': 'image/png' }, payload: jpeg });
+      expect(fake.statusCode).toBe(400);
+      const noRecord = await api({ method: 'PUT', url: `/api/photos/${randomUUID()}/file`, headers: { 'content-type': 'image/jpeg' }, payload: jpeg });
+      expect(noRecord.statusCode).toBe(404);
+      const both = await api({
+        method: 'PUT', url: `/api/photos/${randomUUID()}`,
+        payload: { property_id: propertyId, pin_id: photoPin, hunt_log_id: randomUUID(), updated_at: at('2026-12-01T00:00:00Z') },
+      });
+      expect(both.statusCode).toBe(400);
+    });
+
+    it('soft-deletes a photo', async () => {
+      await api({ method: 'DELETE', url: `/api/photos/${photoId}`, payload: { deleted_at: at('2026-12-02T00:00:00Z') } });
+      expect((await api({ method: 'GET', url: `/api/photos?pin_id=${photoPin}` })).json()).toHaveLength(0);
+      expect((await api({ method: 'GET', url: `/api/photos/${photoId}/file` })).statusCode).toBe(404);
     });
   });
 });

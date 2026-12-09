@@ -14,6 +14,7 @@ await ensureOwnerUser(sql);
 const app = await buildApp({
   sql,
   tiles: { cacheDir: config.tileCacheDir, userAgent: config.tileUserAgent },
+  photos: { dir: config.photosDir },
   webDistDir: config.webDistDir,
   logger: true,
 });

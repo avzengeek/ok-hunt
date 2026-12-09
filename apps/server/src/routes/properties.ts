@@ -12,7 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { deleteInputSchema, propertyInputSchema, type Property } from '@ok-hunt/shared';
 import type { Sql } from '../db';
-import { currentUserId } from '../users';
+import { currentUserId } from '../auth';
 import { HttpError } from '../errors';
 
 const idParams = z.object({ id: z.uuid() });

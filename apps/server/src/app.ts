@@ -3,16 +3,25 @@
 import fs from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import fastifyCookie from '@fastify/cookie';
 import { ZodError } from 'zod';
 import type { Sql } from './db';
 import { HttpError } from './errors';
 import { propertyRoutes } from './routes/properties';
 import { pinRoutes } from './routes/pins';
 import { tileRoutes, type TileOptions } from './routes/tiles';
+import { authRoutes } from './routes/auth';
+import { userRoutes } from './routes/users';
+import { huntLogRoutes } from './routes/huntLogs';
+import { weatherRoutes, type WeatherOptions } from './routes/weather';
+import { photoRoutes, type PhotoOptions } from './routes/photos';
+import { registerAuthHook } from './auth';
 
 export interface AppOptions {
   sql: Sql;
   tiles: TileOptions;
+  photos: PhotoOptions;
+  weather?: WeatherOptions;
   /** Folder with the built web app, served at "/" when it exists. */
   webDistDir?: string;
   logger?: boolean;
@@ -23,7 +32,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     logger: opts.logger ?? false,
     // Boundaries can have many points; allow request bodies up to 5 MB.
     bodyLimit: 5 * 1024 * 1024,
+    // Behind Tailscale Serve (or any proxy), trust its X-Forwarded-* headers
+    // so we see the real client address and whether it used https.
+    trustProxy: true,
   });
+
+  await app.register(fastifyCookie);
+  // Every /api request (except login itself) must come from a signed-in user.
+  registerAuthHook(app, opts.sql);
 
   // Turn our errors into clean JSON responses instead of generic 500s.
   app.setErrorHandler((err, req, reply) => {
@@ -47,6 +63,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await propertyRoutes(app, opts.sql);
   await pinRoutes(app, opts.sql);
   await tileRoutes(app, opts.tiles);
+  await authRoutes(app, opts.sql);
+  await userRoutes(app, opts.sql);
+  await huntLogRoutes(app, opts.sql);
+  await weatherRoutes(app, opts.weather);
+  await photoRoutes(app, opts.sql, opts.photos);
 
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.

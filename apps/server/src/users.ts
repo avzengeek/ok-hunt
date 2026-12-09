@@ -1,8 +1,6 @@
-// Milestone 1 has no login yet (that's Milestone 2). So that "created by" is
-// real from day one, the server makes sure one "owner" user exists and treats
-// every request as coming from them. Milestone 2 replaces currentUserId() with
-// a lookup of the logged-in session — no other code has to change.
-import type { FastifyRequest } from 'fastify';
+// The built-in "owner" account. Milestone 1 had no login, so this user was
+// the creator of everything. On first run of Milestone 2 the first person to
+// open the app names this account and sets its password (see routes/auth.ts).
 import type { Sql } from './db';
 
 // A fixed id so the owner is the same user on every machine and in backups.
@@ -13,8 +11,4 @@ export async function ensureOwnerUser(sql: Sql): Promise<void> {
     INSERT INTO users (id, username, display_name, role)
     VALUES (${OWNER_USER_ID}, 'owner', 'Owner', 'admin')
     ON CONFLICT (id) DO NOTHING`;
-}
-
-export function currentUserId(_req: FastifyRequest): string {
-  return OWNER_USER_ID;
 }
