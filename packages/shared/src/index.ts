@@ -9,3 +9,4 @@ export * from './accounts';
 export * from './units';
 export * from './huntLogs';
 export * from './photos';
+export * from './predictor';
