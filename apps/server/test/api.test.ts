@@ -49,6 +49,7 @@ describe.skipIf(!url)('API', () => {
         // Fake USGS: 404 for zoom 1, a tiny "PNG" otherwise.
         fetchFn: (async (input: string | URL | Request) => {
           upstreamCalls.push(String(input));
+          if (String(input).includes('/tile/3/')) throw new TypeError('fetch failed');
           if (String(input).includes('/tile/1/')) return new Response('', { status: 404 });
           return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), { status: 200 });
         }) as typeof fetch,
@@ -200,6 +201,8 @@ describe.skipIf(!url)('API', () => {
 
     it('passes through 404s and rejects bad requests', async () => {
       expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/1/0/0' })).statusCode).toBe(404);
+      // Upstream unreachable (no internet) → 502, not a crash.
+      expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/3/0/0' })).statusCode).toBe(502);
       expect((await app.inject({ method: 'GET', url: '/api/tiles/google/1/0/0' })).statusCode).toBe(404);
       expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/2/9/0' })).statusCode).toBe(400);
       expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/2/..%2F/0' })).statusCode).toBe(400);

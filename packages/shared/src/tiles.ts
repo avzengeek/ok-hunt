@@ -41,7 +41,7 @@ export const TILE_SOURCES: TileSource[] = [
   },
   {
     id: 'usgs-topo',
-    label: 'Topo (USGS)',
+    label: 'Topo',
     url: '/api/tiles/usgs-topo/{z}/{x}/{y}',
     maxzoom: 16,
     attribution: USGS_ATTRIBUTION,
@@ -49,7 +49,7 @@ export const TILE_SOURCES: TileSource[] = [
   },
   {
     id: 'opentopomap',
-    label: 'Topo (OpenTopoMap, online only)',
+    label: 'Topo 2 (online only)',
     url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
     maxzoom: 17,
     attribution:

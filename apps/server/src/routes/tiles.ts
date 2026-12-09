@@ -48,10 +48,17 @@ export async function tileRoutes(app: FastifyInstance, opts: TileOptions) {
       .replace('{z}', String(z))
       .replace('{x}', String(x))
       .replace('{y}', String(y));
-    const res = await fetchFn(url, {
-      headers: { 'User-Agent': opts.userAgent },
-      signal: AbortSignal.timeout(15_000),
-    });
+    let res: Response;
+    try {
+      res = await fetchFn(url, {
+        headers: { 'User-Agent': opts.userAgent },
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      // No internet, DNS failure, timeout... "502 Bad Gateway" = the server
+      // behind us failed, not our own bug.
+      throw new HttpError(502, 'Could not reach the tile server');
+    }
     if (res.status === 404) return null;
     if (!res.ok) throw new HttpError(502, `Tile server answered ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
