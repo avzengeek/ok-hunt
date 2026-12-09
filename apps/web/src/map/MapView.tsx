@@ -22,6 +22,7 @@ import {
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type * as GeoJSON from 'geojson';
 import {
+  OVERLAY_SOURCES,
   TILE_SOURCES,
   pinTypeInfo,
   type BoundaryGeometry,
@@ -31,6 +32,8 @@ import {
 
 interface Props {
   baseLayerId: string;
+  /** Ids of the overlays (property lines, section lines) that are switched on. */
+  overlayIds: string[];
   boundary: BoundaryGeometry | null;
   pins: Pin[];
   /** Corners of a boundary being drawn, or null when not drawing. */
@@ -55,7 +58,7 @@ const TIP_OFFSET: [number, number] = [0, 8];
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 /** Build the map style: one raster source per base layer, plus our overlays. */
-function buildStyle(baseLayerId: string): StyleSpecification {
+function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecification {
   const sources: StyleSpecification['sources'] = {};
   for (const s of TILE_SOURCES) {
     sources[s.id] = {
@@ -66,6 +69,18 @@ function buildStyle(baseLayerId: string): StyleSpecification {
       // asking the server for tiles that don't exist.
       maxzoom: s.maxzoom,
       attribution: s.attribution,
+    };
+  }
+  for (const o of OVERLAY_SOURCES) {
+    sources[o.id] = {
+      type: 'raster',
+      tiles: [o.url],
+      // 512 px tiles: MapLibre asks for tiles one zoom level lower than the
+      // map's zoom, hence minzoom - 1.
+      tileSize: 512,
+      minzoom: o.minzoom - 1,
+      maxzoom: o.maxzoom,
+      attribution: o.attribution,
     };
   }
   sources.boundary = { type: 'geojson', data: EMPTY };
@@ -81,6 +96,14 @@ function buildStyle(baseLayerId: string): StyleSpecification {
         type: 'raster' as const,
         source: s.id,
         layout: { visibility: s.id === baseLayerId ? ('visible' as const) : ('none' as const) },
+      })),
+      // Overlays sit above the base map but below our own boundary and pins.
+      ...OVERLAY_SOURCES.map((o) => ({
+        id: o.id,
+        type: 'raster' as const,
+        source: o.id,
+        minzoom: o.minzoom,
+        layout: { visibility: overlayIds.includes(o.id) ? ('visible' as const) : ('none' as const) },
       })),
       // Property boundary: faint fill + bright blaze-orange outline that reads
       // well over both green imagery and pale topo maps.
@@ -126,7 +149,7 @@ export function MapView(props: Props) {
   useEffect(() => {
     const map = new MapLibreMap({
       container: containerRef.current!,
-      style: buildStyle(propsRef.current.baseLayerId),
+      style: buildStyle(propsRef.current.baseLayerId, propsRef.current.overlayIds),
       center: DEFAULT_CENTER,
       zoom: 6,
       maxZoom: 19,
@@ -145,6 +168,11 @@ export function MapView(props: Props) {
 
     map.on('click', (e) => propsRef.current.onMapClick([e.lngLat.lng, e.lngLat.lat]));
     map.on('load', () => {
+      // The credits box starts open on wide screens and would cover the map;
+      // start it collapsed. Tapping the ⓘ button opens it.
+      const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+      attrib?.classList.remove('maplibregl-compact-show');
+      attrib?.removeAttribute('open');
       setLoaded(true);
       propsRef.current.onReady(map);
     });
@@ -163,6 +191,15 @@ export function MapView(props: Props) {
       map.setLayoutProperty(s.id, 'visibility', s.id === props.baseLayerId ? 'visible' : 'none');
     }
   }, [props.baseLayerId, loaded]);
+
+  // 2a'. Switch overlays on/off.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    for (const o of OVERLAY_SOURCES) {
+      map.setLayoutProperty(o.id, 'visibility', props.overlayIds.includes(o.id) ? 'visible' : 'none');
+    }
+  }, [props.overlayIds, loaded]);
 
   // 2b. Property boundary.
   useEffect(() => {

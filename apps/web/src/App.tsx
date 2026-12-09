@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as MapLibreMap, LngLatBoundsLike } from 'maplibre-gl';
 import {
+  OVERLAY_SOURCES,
   TILE_SOURCES,
   type Pin,
   type Position,
@@ -18,6 +19,7 @@ import { newId, nowIso } from './ids';
 import { MapView } from './map/MapView';
 import { PinSheet, type PinDraft } from './components/PinSheet';
 import { PropertySheet } from './components/PropertySheet';
+import { LayersSheet } from './components/LayersSheet';
 
 type Mode =
   | { kind: 'browse' }
@@ -55,6 +57,9 @@ function propertyInput(p: Property, patch: Partial<PropertyInput> = {}): Propert
 export function App() {
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [baseLayerId, setBaseLayerId] = useState(recall('baseLayer') ?? TILE_SOURCES[0].id);
+  const [overlayIds, setOverlayIds] = useState<string[]>(() => JSON.parse(recall('overlays') ?? '[]'));
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [zoom, setZoom] = useState(0);
   const [properties, setProperties] = useState<Property[]>([]);
   const [propertyId, setPropertyId] = useState<string | null>(recall('propertyId'));
   const [pins, setPins] = useState<Pin[]>([]);
@@ -90,6 +95,26 @@ export function App() {
     remember('propertyId', propertyId);
     api.listPins(propertyId).then(setPins).catch((err) => showToast(`Could not load pins: ${err.message}`));
   }, [propertyId, showToast]);
+
+  // Track the zoom level, to tell people when an overlay needs them to zoom in.
+  useEffect(() => {
+    if (!map) return;
+    const update = () => setZoom(map.getZoom());
+    update();
+    map.on('zoomend', update);
+    return () => void map.off('zoomend', update);
+  }, [map]);
+
+  function toggleOverlay(id: string) {
+    setOverlayIds((ids) => {
+      const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+      remember('overlays', JSON.stringify(next));
+      return next;
+    });
+  }
+
+  // Overlays that are switched on but hidden because the map is zoomed out.
+  const tooFarOut = OVERLAY_SOURCES.filter((o) => overlayIds.includes(o.id) && zoom < o.minzoom);
 
   // ---- Fit the map to the selected property ----
   const fitToProperty = useCallback(() => {
@@ -244,6 +269,7 @@ export function App() {
     <div className="app">
       <MapView
         baseLayerId={baseLayerId}
+        overlayIds={overlayIds}
         boundary={property?.boundary ?? null}
         pins={visiblePins}
         draft={draft}
@@ -273,26 +299,21 @@ export function App() {
           {property && <option value="__edit">✎ Edit {property.name} / boundary…</option>}
           <option value="__new">＋ New property…</option>
         </select>
-        <select
-          aria-label="Map layer"
-          className="layer-select"
-          value={baseLayerId}
-          onChange={(e) => {
-            setBaseLayerId(e.target.value);
-            remember('baseLayer', e.target.value);
-          }}
-        >
-          {TILE_SOURCES.map((s) => (
-            <option key={s.id} value={s.id}>{s.label}</option>
-          ))}
-        </select>
+        <button type="button" className="btn layers-btn" onClick={() => setLayersOpen(true)}>
+          🗺️ Layers
+          {overlayIds.length > 0 && <span className="badge">{overlayIds.length}</span>}
+        </button>
       </div>
+
+      {mode.kind === 'browse' && !pinDraft && !propertySheet && !layersOpen && tooFarOut.length > 0 && (
+        <p className="mode-hint">Zoom in to see {tooFarOut.map((o) => o.label.toLowerCase()).join(' and ')}.</p>
+      )}
 
       {/* ---- Crosshair for placing / moving a pin ---- */}
       {(mode.kind === 'place-pin' || mode.kind === 'move-pin') && <div className="crosshair" aria-hidden />}
 
       {/* ---- Bottom bar: changes with the mode ---- */}
-      {!pinDraft && !propertySheet && (
+      {!pinDraft && !propertySheet && !layersOpen && (
         <div className="bottom-bar">
           {mode.kind === 'browse' && (
             <>
@@ -363,6 +384,18 @@ export function App() {
             setPinDraft(null);
           }}
           onClose={() => setPinDraft(null)}
+        />
+      )}
+      {layersOpen && (
+        <LayersSheet
+          baseLayerId={baseLayerId}
+          overlayIds={overlayIds}
+          onBaseLayer={(id) => {
+            setBaseLayerId(id);
+            remember('baseLayer', id);
+          }}
+          onToggleOverlay={toggleOverlay}
+          onClose={() => setLayersOpen(false)}
         />
       )}
       {propertySheet && (
