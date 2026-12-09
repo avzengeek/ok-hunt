@@ -1,0 +1,80 @@
+# OK Hunt: project plan
+
+Approved December 2026. This is the reference for what gets built and why.
+
+## Setup facts
+- **Server:** an old computer (over 2 GB RAM) in **Maryland**, running Ubuntu
+  Server + Docker Compose.
+- **Users:** a small group hunting a ranch in **Oklahoma** (Central Flyway).
+  They reach the server over Tailscale from anywhere.
+- **Units:** imperial in the UI; metric in the database.
+
+Because the server is ~1,200 miles from the ranch, everything the phones need
+at the ranch (map tiles, pins, logs, forecasts) is downloaded to the phone
+beforehand (Milestone 4). The server's location doesn't matter beyond that:
+forecasts are fetched for the *property's* coordinates, and each property has
+its own time zone (`America/Chicago` for Oklahoma).
+
+## Decisions
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Server-side tile proxy + cache | **Yes** |
+| 2 | HTTPS | **Tailscale Serve** with tailnet HTTPS certificates (see README) |
+| 3 | Login timing | Milestone 2. Milestone 1 uses a built-in "Owner" user so `created_by` is real from the start. |
+| 4 | iPhone PWA limits accepted | GPS tracks record only while the app is open; sync runs while the app is open |
+| 5 | Region | Oklahoma → Central Flyway "north" freeze locations (Milestone 3) |
+| 6 | Hardware | >2 GB RAM is fine. The `postgis/postgis` image is x86-64 only, so tell us if the server is ARM. |
+| 7 | Pin types | Fixed list + "Other" |
+| 8 | Units | Imperial |
+
+## Stack
+React + Vite + TypeScript, MapLibre GL JS, Dexie/IndexedDB (M4), Workbox
+(M4) · Node 22 + Fastify + Zod + postgres.js with plain SQL migrations ·
+PostgreSQL 16 + PostGIS · Open-Meteo (weather), suncalc (sun/moon) · Docker
+Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
+
+## Milestones
+1. ✅ **Map + pins:** monorepo, Docker Compose, full schema, USGS satellite/topo
+   layers, tile cache, properties with boundaries, pins with types/notes/wind
+   directions.
+2. **Accounts + hunt logs:** login (argon2 + session cookie, admin-created
+   accounts), hunt logs with waterfowl fields, weather auto-fill, photos on
+   pins/logs.
+3. **Duck predictor v1:** scheduled forecast worker, cold front detection,
+   rules-based scoring with a documented config, time windows, plain-English
+   reasons, wind-based blind suggestions, forecast list + "today" card.
+4. **PWA + offline:** installable, offline tile download per property, local
+   data + outbox sync, cached forecasts.
+5. **Extras:** trail cam photo log, GPS tracks, stand assignments, high-score
+   alerts.
+6. **Duck predictor v2:** blend in our own hunt log results, and show how much
+   they influence the score.
+7. **Ops:** automated DB + photo backups with a tested restore, monitoring,
+   fresh-server README.
+
+## Duck predictor (summary, built in M3)
+Each day starts at 5 and factors add or subtract, clamped to 1–10 (Poor / Fair
+/ Good / Great). The defaults below will live in one commented config file:
+
+| Factor | Default | Reasoning |
+|---|---|---|
+| Cold front (≥10°F drop in 24 h + wind to N/NW/NE + pressure rising after falling) | +2.5 | Pushes new birds south. The biggest signal. |
+| North-ish wind | +1 | Helps migration and keeps birds moving |
+| 24–48 h temperature drop (scaled) | up to +1 | |
+| Overcast (>70% cloud) | +1 | Birds fly lower and longer |
+| Wind 8–25 mph / calm <5 / >30 | +1 / −1 / −1 | Wind moves birds and animates decoys; gales shut flights down |
+| Light / heavy precipitation | +0.5 / −0.5 | |
+| Hard freeze up north (≥2 days ≤20°F) | +1.5 | Pushes birds off frozen water |
+| Local ice risk (≥36 h <28°F) | −2 | Ponds may lock up |
+| Bluebird day (clear, calm, high steady pressure) | −1.5 | |
+| Full moon | −0.25, off by default | Weak evidence |
+
+Freeze-check locations for Oklahoma (Central Flyway), editable per property:
+central Kansas (Cheyenne Bottoms), south-central Nebraska (Rainwater Basin),
+central South Dakota, and northeast North Dakota (Devils Lake).
+
+Shooting hours are shown as an estimate (30 minutes before sunrise to sunset),
+with a notice to confirm hours, seasons and limits with the Oklahoma
+Department of Wildlife Conservation.
+
+See also: [sync.md](sync.md), [data-sources.md](data-sources.md).

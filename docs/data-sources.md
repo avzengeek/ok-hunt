@@ -1,0 +1,49 @@
+# Data sources and licenses
+
+Every outside source the app uses, what its terms allow, and what we must
+credit. The app shows the credit text in the map's ⓘ attribution box.
+
+## Map imagery (Milestone 1)
+
+### USGS The National Map: `USGSImageryOnly` (Satellite) and `USGSTopo` (Topo)
+- **Who:** U.S. Geological Survey, National Geospatial Program. The imagery
+  comes largely from USDA NAIP aerial photography.
+- **License:** public domain (U.S. government work). No permission is needed
+  to use, cache or redistribute the tiles.
+- **Credit:** USGS asks for "USGS The National Map", which the app shows.
+- **How we use it:** our server proxies the tiles and caches each one on disk
+  (`/api/tiles/...`), so USGS is asked for each tile only once. Milestone 4 will
+  let phones download a property's tiles for offline use from our server.
+- **Limits:** imagery is roughly 0.6–1 m per pixel (NAIP). The map uses real
+  tiles up to zoom 16 and enlarges them beyond that, so it is softer than
+  commercial imagery when zoomed all the way in. Imagery is typically 1–3
+  years old.
+- **Endpoints:** `https://basemap.nationalmap.gov/arcgis/rest/services/{USGSImageryOnly|USGSTopo}/MapServer/tile/{z}/{y}/{x}`
+
+### OpenTopoMap ("Topo 2", online only)
+- **License:** map data © OpenStreetMap contributors (ODbL); map style ©
+  OpenTopoMap (CC-BY-SA). SRTM elevation data.
+- **Credit:** "Map data © OpenStreetMap contributors, SRTM | Style ©
+  OpenTopoMap (CC-BY-SA)", shown in the app.
+- **Restriction:** OpenTopoMap is run by volunteers, and its tile policy asks
+  apps not to bulk-download tiles. So the app loads it straight from their
+  servers as you browse, and it is **excluded** from the server cache and from
+  offline downloads.
+
+### Not used, on purpose
+- **Google Maps and Esri World Imagery:** their terms forbid caching or using
+  their tiles in a third-party app like this one.
+
+## Coming in later milestones
+
+| Source | Used for | Terms |
+|---|---|---|
+| **Open-Meteo** | forecasts and hunt log weather | Free for non-commercial use, no API key. Data CC-BY 4.0: credit "Weather data by Open-Meteo.com". About 10,000 calls/day limit; our scheduled worker makes a few dozen. |
+| **National Weather Service API** (optional backup) | forecasts | Public domain. Requires a descriptive `User-Agent` header. US only. |
+| **suncalc** (library) | sunrise/sunset, moon phase | BSD-2-Clause. Calculated locally, no API. |
+| **eBird API** (optional, will ask first) | recent waterfowl sightings | Needs a free API key and has its own terms of use. Not added without your OK. |
+
+## Software libraries
+MapLibre GL JS (BSD-3-Clause), React (MIT), Fastify (MIT), postgres.js
+(Unlicense), Zod (MIT), PostGIS (GPL-2.0, runs as a separate database server,
+so it does not affect this app's code).

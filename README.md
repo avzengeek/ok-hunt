@@ -1,0 +1,213 @@
+# OK Hunt
+
+A private, self-hosted hunting map for a small group: satellite and topo maps,
+property boundaries, and pins for stands, blinds, cameras and more. Hunt logs,
+a waterfowl forecast and full offline use are on the way (see
+[docs/PLAN.md](docs/PLAN.md)).
+
+It runs on a home computer with Docker and is reached privately from anywhere
+through [Tailscale](https://tailscale.com). Nothing is exposed to the public
+internet.
+
+**Status: Milestone 1 (map, pins and boundaries).** There is no login yet, so
+everything is recorded as the built-in "Owner" user. Don't share the app with
+friends until Milestone 2 adds accounts.
+
+---
+
+## How it fits together
+
+```
+ phone / laptop ──Tailscale (HTTPS)──▶ home server
+                                       ├─ app  (Node: API + web app + tile cache)  ← docker
+                                       └─ db   (PostgreSQL + PostGIS)              ← docker
+ app ──(first time only)──▶ USGS map tiles, cached on the server's disk
+```
+
+| Folder | What's in it |
+|---|---|
+| `apps/web` | React + MapLibre web app (what you see on the phone) |
+| `apps/server` | Node/Fastify API, SQL migrations, map tile proxy |
+| `packages/shared` | Types, pin types, validation shared by both |
+| `docs/` | Plan, sync rules, data source licenses |
+
+---
+
+## Run it locally (for development)
+
+You need **Node 22+** and **Docker**.
+
+```bash
+npm install
+```
+
+Create a `.env` file (Docker Compose reads it) and a `.env.local` file (the dev
+server reads it):
+
+```bash
+cp .env.example .env
+```
+
+```bash
+echo "DATABASE_URL=postgres://okhunt:$(grep ^POSTGRES_PASSWORD .env | cut -d= -f2)@127.0.0.1:5432/okhunt" > .env.local
+```
+
+Start only the database, with its port opened to your machine:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+```
+
+Then run the server and the web app in two terminals:
+
+```bash
+npm run dev:server
+```
+
+```bash
+npm run dev:web
+```
+
+Open **http://localhost:5173**. The server creates the database tables
+automatically the first time it starts. Code changes reload by themselves.
+
+> GPS ("📍 My GPS" and the blue dot) works on `localhost`, but not on a phone
+> pointed at `http://<your-laptop-ip>:5173`. Browsers only allow GPS on
+> `https://` pages. On the real server, Tailscale provides the https.
+
+### Tests
+
+The API tests run against a real PostGIS database, which they **wipe**, so use
+a separate one:
+
+```bash
+docker compose exec db createdb -U okhunt okhunt_test
+```
+
+```bash
+TEST_DATABASE_URL=postgres://okhunt:<password>@127.0.0.1:5432/okhunt_test npm test
+```
+
+`npm run typecheck` checks the TypeScript in all three packages.
+
+---
+
+## Run it on the home server (Ubuntu + Docker Compose)
+
+### 1. Install Docker and Tailscale (once)
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+```
+
+```bash
+sudo usermod -aG docker $USER
+```
+
+Log out and back in so the group change applies. Then install Tailscale and
+join your tailnet:
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+```
+
+```bash
+sudo tailscale up
+```
+
+### 2. Get the code and configure it
+
+```bash
+git clone https://github.com/avzengeek/ok-hunt.git
+```
+
+```bash
+cd ok-hunt && cp .env.example .env
+```
+
+Edit `.env` and set a long `POSTGRES_PASSWORD` (letters and numbers only).
+
+### 3. Start it
+
+```bash
+docker compose up -d --build
+```
+
+Check it's healthy. You should see `{"ok":true,...}`:
+
+```bash
+curl http://127.0.0.1:8080/api/health
+```
+
+Both containers restart automatically after a reboot (`restart: unless-stopped`).
+
+### 4. Publish it to your tailnet with HTTPS (Tailscale Serve)
+
+Phones need **https** for GPS, and in Milestone 4 for installing the app and
+using it offline. Tailscale can provide a real certificate for your server's
+tailnet name, so you don't have to manage certificates yourself.
+
+1. In the Tailscale admin console → **DNS**: make sure **MagicDNS** is on, then
+   click **Enable HTTPS** (under "HTTPS Certificates").
+2. On the server:
+
+   ```bash
+   sudo tailscale serve --bg 8080
+   ```
+
+3. It prints an address like **`https://homeserver.tail1234.ts.net`**. Open
+   it on any device signed in to your tailnet. That's the app.
+
+The setting persists across reboots. `tailscale serve status` shows it, and
+`sudo tailscale serve --https=443 off` removes it.
+
+Only devices in your tailnet can reach that address. Your router needs **no**
+port forwarding, and the app's port is bound to `127.0.0.1`, so even your home
+LAN can't reach it directly.
+
+### Updating
+
+```bash
+git pull && docker compose up -d --build
+```
+
+Database migrations run automatically when the app starts.
+
+### Useful commands
+
+| Do this | Command |
+|---|---|
+| See logs | `docker compose logs -f app` |
+| Stop everything | `docker compose down` (data is kept in Docker volumes) |
+| Open a database shell | `docker compose exec db psql -U okhunt okhunt` |
+| See tile cache size | `docker compose exec app du -sh /data/tiles` |
+
+> ⚠️ `docker compose down -v` **deletes your data** (the `-v` removes the
+> volumes). Backups arrive in Milestone 7.
+
+---
+
+## Using it (Milestone 1)
+
+- **Create a property:** on first launch you're asked for a name.
+- **Draw its boundary:** property menu (top-left) → **✎ Edit … / boundary** →
+  **Draw boundary**, tap each corner, then **Finish**. Acreage is calculated
+  for you.
+- **Add a pin:** **＋ Pin**, move the map so the crosshair is on the spot, then
+  **Place here**. Or use **📍 My GPS** to drop it where you're standing. Pick
+  a type and name, and for blinds, the **good wind directions**: the directions
+  the wind can blow *from* and still hunt that spot. The duck forecast uses them
+  later to suggest blinds.
+- **Edit / move / delete a pin:** tap it.
+- **Switch maps:** the layer menu (top-right): Satellite, Topo, or Topo 2.
+
+---
+
+## Map and data sources
+
+Details and license terms are in [docs/data-sources.md](docs/data-sources.md).
+In short: satellite imagery and topo come from **USGS The National Map**
+(public domain US government data). "Topo 2" is **OpenTopoMap** (© OpenStreetMap
+contributors, CC-BY-SA), shown online only and never bulk-downloaded, per its
+usage policy. Google and Esri imagery are deliberately **not** used: their
+terms don't allow this kind of app.
