@@ -1,0 +1,8 @@
+# Development only: also expose the database on 127.0.0.1:5432 so the server
+# running on your laptop (npm run dev:server) can reach it.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+# Never needed on the home server.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"

@@ -1,0 +1,51 @@
+# Runs ok-hunt on your home server:  docker compose up -d --build
+#
+#   db   PostgreSQL + PostGIS. Data lives in the "db-data" volume.
+#   app  Node server (API + web app + tile proxy).
+#
+# Later milestones add a "worker" service (scheduled forecast fetching).
+#
+# Nothing here is reachable from the internet or even your LAN: the app port
+# is bound to 127.0.0.1 and Tailscale Serve publishes it to your tailnet only
+# (see README "Tailscale").
+
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: okhunt
+      POSTGRES_USER: okhunt
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U okhunt -d okhunt"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://okhunt:${POSTGRES_PASSWORD}@db:5432/okhunt
+      TILE_USER_AGENT: ${TILE_USER_AGENT:-ok-hunt self-hosted map (private use)}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:3000"
+    volumes:
+      - tile-cache:/data/tiles
+      - photos:/data/photos
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  db-data:
+  tile-cache:
+  photos:
