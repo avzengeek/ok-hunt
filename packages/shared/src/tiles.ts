@@ -121,7 +121,7 @@ export const OVERLAY_SOURCES: OverlaySource[] = [
     id: 'ok-parcels',
     label: 'Property lines',
     description:
-      'Oklahoma county tax parcels with owner names (state snapshot, Oct 2026). Approximate, not a survey — always confirm boundaries and permission with the landowner. Online only.',
+      'Oklahoma tax parcels with owner names, from October 2026 county records. Approximate, so confirm boundaries with the landowner. Needs a connection.',
     url: '/api/tiles/ok-parcels/{z}/{x}/{y}',
     minzoom: 13,
     maxzoom: 17,
@@ -132,7 +132,7 @@ export const OVERLAY_SOURCES: OverlaySource[] = [
   {
     id: 'plss',
     label: 'Section lines',
-    description: 'Public Land Survey sections and township/range labels (BLM), e.g. "Sec 16, 3S 17W".',
+    description: 'Section numbers and township/range from the BLM land survey.',
     url: '/api/tiles/plss/{z}/{x}/{y}',
     minzoom: 11,
     maxzoom: 15,
