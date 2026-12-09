@@ -1,0 +1,117 @@
+// The forecast worker: downloads weather and re-scores the duck forecast for
+// every property, every few hours, so the forecast is ready when someone
+// opens the app (and works from the last good copy if the weather service
+// is down).
+//
+// For each property with a boundary (we need its center point):
+//   1. hourly forecast at the property (1 request)
+//   2. daily lows at its freeze check-in locations up north (1 request)
+//   3. save both raw (forecast_snapshots), so a future version of the
+//      scoring can be re-run on exactly the same data
+//   4. score the next 7 days, save the result (predictions)
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import type { FastifyBaseLogger } from 'fastify';
+import { mergeConfig, predictDays, type PredictorConfig } from '@ok-hunt/shared';
+import type { Sql } from '../db';
+import { fetchDailyLows, fetchForecastHourly } from '../openMeteo';
+
+export interface ForecastDeps {
+  fetchFn: typeof fetch;
+  config: PredictorConfig;
+  /** Short fingerprint of the config, stored with each prediction. */
+  configHash: string;
+  /** Replaced in tests. */
+  now?: () => Date;
+}
+
+export const FORECAST_DAYS = 7;
+
+/** Defaults, plus the JSON file at PREDICTOR_CONFIG if there is one. */
+export function loadPredictorConfig(path?: string): { config: PredictorConfig; configHash: string } {
+  const overrides = path ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  const config = mergeConfig(overrides);
+  const configHash = createHash('sha256').update(JSON.stringify(config)).digest('hex').slice(0, 12);
+  return { config, configHash };
+}
+
+const localToday = (now: Date, timezone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/** Fetch weather and score one property. Throws if the weather service fails. */
+export async function refreshProperty(sql: Sql, deps: ForecastDeps, propertyId: string) {
+  const [p] = await sql<{ id: string; timezone: string; lat: number; lon: number; north_locations: { name: string; lat: number; lon: number }[] }[]>`
+    SELECT id, timezone, ST_Y(center) AS lat, ST_X(center) AS lon, north_locations
+    FROM properties WHERE id = ${propertyId} AND deleted_at IS NULL AND center IS NOT NULL`;
+  if (!p) return null;
+
+  const [hourly, north] = await Promise.all([
+    fetchForecastHourly(deps.fetchFn, p.lat, p.lon),
+    fetchDailyLows(deps.fetchFn, p.north_locations, p.timezone),
+  ]);
+  const now = deps.now?.() ?? new Date();
+
+  const days = predictDays(
+    { lat: p.lat, lon: p.lon, timezone: p.timezone, hourly, north, firstDay: localToday(now, p.timezone), days: FORECAST_DAYS },
+    deps.config,
+  );
+
+  const [row] = await sql.begin(async (tx) => {
+    await tx`
+      INSERT INTO forecast_snapshots (property_id, location_name, location, source, fetched_at, hourly)
+      VALUES (${p.id}, 'property', ST_SetSRID(ST_MakePoint(${p.lon}, ${p.lat}), 4326), 'open-meteo', ${now}, ${tx.json(hourly as never)})`;
+    for (const [i, loc] of north.entries()) {
+      const where = p.north_locations[i];
+      await tx`
+        INSERT INTO forecast_snapshots (property_id, location_name, location, source, fetched_at, hourly)
+        VALUES (${p.id}, ${loc.name}, ST_SetSRID(ST_MakePoint(${where.lon}, ${where.lat}), 4326), 'open-meteo', ${now}, ${tx.json(loc as never)})`;
+    }
+    return tx`
+      INSERT INTO predictions (property_id, generated_at, forecast_fetched_at, config_hash, days)
+      VALUES (${p.id}, ${now}, ${now}, ${deps.configHash}, ${tx.json(days as never)})
+      RETURNING id`;
+  });
+  return row;
+}
+
+/** Old raw weather and old predictions aren't needed: keep two weeks. */
+export async function pruneForecasts(sql: Sql) {
+  await sql`DELETE FROM forecast_snapshots WHERE fetched_at < now() - interval '14 days'`;
+  await sql`DELETE FROM predictions WHERE generated_at < now() - interval '14 days'`;
+}
+
+/**
+ * Runs refreshProperty for every property now (after a short delay) and then
+ * every `everyMs`. One property failing doesn't stop the others; the app
+ * keeps showing the last good forecast until the next try.
+ */
+export function startForecastWorker(sql: Sql, deps: ForecastDeps, log: FastifyBaseLogger, everyMs = 3 * 3600_000) {
+  let running = false;
+  async function tick() {
+    if (running) return;
+    running = true;
+    try {
+      const props = await sql<{ id: string; name: string }[]>`
+        SELECT id, name FROM properties WHERE deleted_at IS NULL AND center IS NOT NULL`;
+      for (const p of props) {
+        try {
+          await refreshProperty(sql, deps, p.id);
+          log.info({ property: p.name }, 'Duck forecast updated');
+        } catch (err) {
+          log.warn({ property: p.name, err: (err as Error).message }, 'Duck forecast update failed');
+        }
+      }
+      await pruneForecasts(sql);
+    } catch (err) {
+      log.error(err, 'Forecast worker error');
+    } finally {
+      running = false;
+    }
+  }
+  const first = setTimeout(tick, 10_000);
+  const timer = setInterval(tick, everyMs);
+  return () => {
+    clearTimeout(first);
+    clearInterval(timer);
+  };
+}

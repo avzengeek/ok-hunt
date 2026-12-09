@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { COMPASS_POINTS } from './compass';
 import { PIN_TYPE_KEYS } from './pinTypes';
+import { DEFAULT_NORTH_LOCATIONS } from './predictor/config';
 
 const lng = z.number().min(-180).max(180);
 const lat = z.number().min(-90).max(90);
@@ -45,6 +46,11 @@ export const propertyInputSchema = z.object({
   boundary: boundarySchema.nullable().default(null),
   // IANA time zone of the property (used for shooting hours / "today").
   timezone: z.string().min(1).max(64).default('America/Chicago'),
+  // Places up the flyway where the duck forecast checks for a hard freeze.
+  north_locations: z
+    .array(z.object({ name: z.string().trim().min(1).max(60), lat, lon: lng }))
+    .max(8)
+    .default(DEFAULT_NORTH_LOCATIONS),
 });
 export type PropertyInput = z.infer<typeof propertyInputSchema>;
 
@@ -84,6 +90,7 @@ export interface Property extends RecordMeta {
   name: string;
   notes: string;
   timezone: string;
+  north_locations: PropertyInput['north_locations'];
   boundary: z.infer<typeof boundarySchema> | null;
   center: z.infer<typeof pointSchema> | null;
   /** Area in acres, computed by PostGIS. */

@@ -14,6 +14,7 @@ import { runMigrations } from '../src/migrate';
 import { ensureOwnerUser } from '../src/users';
 import { buildApp } from '../src/app';
 import { tileBbox } from '../src/routes/tiles';
+import { loadPredictorConfig } from '../src/forecast/worker';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -35,6 +36,35 @@ function sessionCookie(res: { cookies: { name: string; value: string }[] }) {
   const c = res.cookies.find((x) => x.name === 'okhunt_session');
   if (!c) throw new Error('no session cookie');
   return c.value;
+}
+
+/** A fake Open-Meteo forecast: 3 days back + 8 ahead, steady NW wind; and
+ *  daily lows (-10 °C) for however many places were asked about. */
+function fakeForecast(calls: string[]): typeof fetch {
+  return (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    calls.push(url.toString());
+    if (url.searchParams.has('daily')) {
+      const n = url.searchParams.get('latitude')!.split(',').length;
+      const time = Array.from({ length: 12 }, (_, i) => new Date(Date.now() + (i - 4) * 86400_000).toISOString().slice(0, 10));
+      const one = { daily: { time, temperature_2m_min: time.map(() => -10) } };
+      return Response.json(n === 1 ? one : Array.from({ length: n }, () => one));
+    }
+    const start = new Date(Date.now() - 3 * 86400_000);
+    start.setUTCHours(0, 0, 0, 0);
+    const time = Array.from({ length: 11 * 24 }, (_, h) => new Date(start.getTime() + h * 3600_000).toISOString().slice(0, 16));
+    return Response.json({
+      hourly: {
+        time,
+        temperature_2m: time.map(() => 5),
+        wind_speed_10m: time.map(() => 6),     // ~13 mph
+        wind_direction_10m: time.map(() => 315), // NW
+        pressure_msl: time.map(() => 1016),
+        cloud_cover: time.map(() => 50),
+        precipitation: time.map(() => 0),
+      },
+    });
+  }) as typeof fetch;
 }
 
 /** A fake Open-Meteo: one day of hourly data where each value encodes the hour. */
@@ -69,6 +99,7 @@ describe.skipIf(!url)('API', () => {
   let photoDir: string;
   const upstreamCalls: string[] = [];
   const weatherCalls: string[] = [];
+  const forecastCalls: string[] = [];
   /** Session cookie of the admin set up in beforeAll. */
   let adminCookie = '';
   /** Like app.inject, but signed in as the admin (unless cookies are given). */
@@ -85,6 +116,7 @@ describe.skipIf(!url)('API', () => {
       sql,
       photos: { dir: photoDir },
       weather: { fetchFn: fakeOpenMeteo(weatherCalls) },
+      forecast: { fetchFn: fakeForecast(forecastCalls), ...loadPredictorConfig() },
       tiles: {
         cacheDir: tileDir,
         userAgent: 'test',
@@ -577,6 +609,53 @@ describe.skipIf(!url)('API', () => {
       await api({ method: 'DELETE', url: `/api/photos/${photoId}`, payload: { deleted_at: at('2026-12-02T00:00:00Z') } });
       expect((await api({ method: 'GET', url: `/api/photos?pin_id=${photoPin}` })).json()).toHaveLength(0);
       expect((await api({ method: 'GET', url: `/api/photos/${photoId}/file` })).statusCode).toBe(404);
+    });
+  });
+
+  // ------------------------------------------------------------------ duck forecast
+  describe('duck forecast', () => {
+    it('gives new properties the default freeze check-in spots', async () => {
+      const res = await api({ method: 'GET', url: `/api/properties/${propertyId}` });
+      expect(res.json().north_locations.map((l: { name: string }) => l.name)).toContain('Devils Lake, ND');
+    });
+
+    it('has no forecast until the worker or a refresh runs', async () => {
+      const res = await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}` });
+      expect(res.json()).toEqual({ prediction: null });
+    });
+
+    it('refuses a property without a boundary', async () => {
+      const bare = randomUUID();
+      await api({ method: 'PUT', url: `/api/properties/${bare}`, payload: { name: 'No lines yet', updated_at: at('2026-01-01T00:00:00Z') } });
+      const res = await api({ method: 'POST', url: '/api/predictions/refresh', payload: { property_id: bare } });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('fetches weather, scores 7 days and suggests blinds for the wind', async () => {
+      const res = await api({ method: 'POST', url: '/api/predictions/refresh', payload: { property_id: propertyId } });
+      expect(res.statusCode).toBe(200);
+      const p = res.json().prediction;
+      expect(p.days).toHaveLength(7);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
+      expect(p.days[0].date).toBe(today);
+      const day = p.days[1];
+      const keys = day.factors.map((f: { key: string }) => f.key);
+      expect(keys).toEqual(expect.arrayContaining(['north_wind', 'wind_good', 'north_freeze']));
+      expect(day.score).toBe(8.5); // 5 + 1 + 1 + 1.5
+      // "Slough blind" (good winds N, NW) fits a NW wind; the trail camera isn't a blind.
+      expect(day.blinds).toEqual([expect.objectContaining({ name: 'Slough blind', fit: 'good' })]);
+      // Two requests: the property, and all four freeze spots at once.
+      expect(forecastCalls).toHaveLength(2);
+      expect(forecastCalls[1].split('latitude=')[1].split('&')[0].split(',')).toHaveLength(4);
+      const [snap] = await sql`SELECT count(*)::int AS n FROM forecast_snapshots WHERE property_id = ${propertyId}`;
+      expect(snap.n).toBe(5);
+    });
+
+    it('does not hammer the weather service: refreshes at most every 10 minutes', async () => {
+      await api({ method: 'POST', url: '/api/predictions/refresh', payload: { property_id: propertyId } });
+      expect(forecastCalls).toHaveLength(2);
+      const res = await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}` });
+      expect(res.json().prediction.days).toHaveLength(7);
     });
   });
 });

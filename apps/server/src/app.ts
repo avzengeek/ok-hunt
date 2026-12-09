@@ -16,12 +16,15 @@ import { huntLogRoutes } from './routes/huntLogs';
 import { weatherRoutes, type WeatherOptions } from './routes/weather';
 import { photoRoutes, type PhotoOptions } from './routes/photos';
 import { registerAuthHook } from './auth';
+import { predictionRoutes } from './routes/predictions';
+import type { ForecastDeps } from './forecast/worker';
 
 export interface AppOptions {
   sql: Sql;
   tiles: TileOptions;
   photos: PhotoOptions;
   weather?: WeatherOptions;
+  forecast: ForecastDeps;
   /** Folder with the built web app, served at "/" when it exists. */
   webDistDir?: string;
   logger?: boolean;
@@ -68,6 +71,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await huntLogRoutes(app, opts.sql);
   await weatherRoutes(app, opts.weather);
   await photoRoutes(app, opts.sql, opts.photos);
+  await predictionRoutes(app, opts.sql, opts.forecast);
 
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.

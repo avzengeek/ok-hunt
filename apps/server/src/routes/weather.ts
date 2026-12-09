@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { WeatherAt } from '@ok-hunt/shared';
 import { HttpError } from '../errors';
+import { ARCHIVE_URL, fetchJson, FORECAST_URL, HOURLY_VARS } from '../openMeteo';
 
 export interface WeatherOptions {
   /** Replaced in tests so they never touch the network. */
@@ -27,8 +28,7 @@ const query = z.object({
   time: z.iso.datetime({ offset: true }),
 });
 
-const HOURLY = ['temperature_2m', 'wind_speed_10m', 'wind_direction_10m', 'pressure_msl', 'cloud_cover', 'precipitation'] as const;
-type Hourly = { time: string[] } & Record<(typeof HOURLY)[number], (number | null)[]>;
+type Hourly = { time: string[] } & Record<(typeof HOURLY_VARS)[number], (number | null)[]>;
 
 const DAY_MS = 24 * 3600 * 1000;
 const FORECAST_PAST_DAYS = 60;   // well inside the forecast API's ~92 days
@@ -47,21 +47,16 @@ export async function weatherRoutes(app: FastifyInstance, opts: WeatherOptions =
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < hit.ttl) return hit.hourly;
 
-    const base = kind === 'forecast' ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
-    const url = `${base}?latitude=${la}&longitude=${lo}&hourly=${HOURLY.join(',')}` +
+    const base = kind === 'forecast' ? FORECAST_URL : ARCHIVE_URL;
+    const url = `${base}?latitude=${la}&longitude=${lo}&hourly=${HOURLY_VARS.join(',')}` +
       `&wind_speed_unit=ms&timezone=GMT&start_date=${date}&end_date=${date}`;
-    let res: Response | undefined;
-    // One retry: a dropped connection is common and usually works the second time.
-    for (let attempt = 1; !res; attempt++) {
-      try {
-        res = await fetchFn(url, { signal: AbortSignal.timeout(15_000) });
-      } catch {
-        if (attempt >= 2) throw new HttpError(502, 'Could not reach the weather service. Enter the weather by hand.');
-        await new Promise((r) => setTimeout(r, 500));
-      }
+    let data: { hourly?: Hourly };
+    try {
+      data = await fetchJson(fetchFn, url);
+    } catch (err) {
+      throw new HttpError(502, `${(err as Error).message} Enter the weather by hand.`);
     }
-    if (!res.ok) throw new HttpError(502, `The weather service answered ${res.status}. Enter the weather by hand.`);
-    const hourly = ((await res.json()) as { hourly?: Hourly }).hourly;
+    const hourly = data.hourly;
     if (!hourly?.time?.length) throw new HttpError(502, 'The weather service had no data for that day.');
 
     if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value!); // drop the oldest
@@ -83,7 +78,7 @@ export async function weatherRoutes(app: FastifyInstance, opts: WeatherOptions =
     hourly.time.forEach((h, i) => {
       if (Math.abs(Date.parse(h + 'Z') - t) < Math.abs(Date.parse(hourly.time[best] + 'Z') - t)) best = i;
     });
-    const v = (name: (typeof HOURLY)[number]) => hourly[name]?.[best] ?? null;
+    const v = (name: (typeof HOURLY_VARS)[number]) => hourly[name]?.[best] ?? null;
     const dir = v('wind_direction_10m');
     const cloud = v('cloud_cover');
     return {

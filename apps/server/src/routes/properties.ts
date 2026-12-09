@@ -27,7 +27,7 @@ const SQ_METERS_PER_ACRE = 4046.8564224;
  */
 function selectProperties(sql: Sql) {
   return sql`
-    SELECT p.id, p.name, p.notes, p.timezone,
+    SELECT p.id, p.name, p.notes, p.timezone, p.north_locations,
            ST_AsGeoJSON(p.boundary, 7)::json AS boundary,
            ST_AsGeoJSON(p.center, 7)::json   AS center,
            round((ST_Area(p.boundary::geography) / ${SQ_METERS_PER_ACRE})::numeric, 1)::float8 AS acres,
@@ -78,16 +78,18 @@ export async function propertyRoutes(app: FastifyInstance, sql: Sql) {
       WITH input AS (
         SELECT ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${boundary}::text), 4326)) AS b
       )
-      INSERT INTO properties (id, name, notes, timezone, boundary, center, updated_at, created_by, updated_by)
+      INSERT INTO properties (id, name, notes, timezone, north_locations, boundary, center, updated_at, created_by, updated_by)
       -- The ::casts tell Postgres each parameter's type (in INSERT ... SELECT
       -- it can't work them out on its own).
       SELECT ${id}::uuid, ${input.name}::text, ${input.notes}::text, ${input.timezone}::text,
+             ${sql.json(input.north_locations)}::jsonb,
              b, ST_PointOnSurface(b), ${input.updated_at}::timestamptz, ${userId}::uuid, ${userId}::uuid
       FROM input
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         notes = EXCLUDED.notes,
         timezone = EXCLUDED.timezone,
+        north_locations = EXCLUDED.north_locations,
         boundary = EXCLUDED.boundary,
         center = EXCLUDED.center,
         updated_at = EXCLUDED.updated_at,

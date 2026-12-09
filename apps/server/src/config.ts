@@ -15,5 +15,9 @@ export const config = {
   tileUserAgent: process.env.TILE_USER_AGENT ?? 'ok-hunt self-hosted map (private use)',
   /** Built web app (apps/web/dist). If present, the server serves it too. */
   webDistDir: process.env.WEB_DIST_DIR ?? path.join(repoRoot, 'apps/web/dist'),
+  /** Optional JSON file overriding duck forecast settings. */
+  predictorConfigPath: process.env.PREDICTOR_CONFIG || undefined,
+  /** Set FORECAST_WORKER=off to stop the 3-hourly weather downloads (e.g. while developing). */
+  forecastWorker: process.env.FORECAST_WORKER !== 'off',
   migrationsDir: path.resolve(import.meta.dirname, '../migrations'),
 };
