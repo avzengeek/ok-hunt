@@ -13,6 +13,7 @@ import type {
   PhotoInput,
   Pin,
   PinInput,
+  Prediction,
   Property,
   PropertyInput,
   UpdateUserInput,
@@ -73,6 +74,12 @@ export const api = {
   deleteHuntLog: (id: string) => request<WriteResult<HuntLog>>('DELETE', `/api/hunt-logs/${id}`, deleted()),
   weatherAt: (lat: number, lon: number, time: string) =>
     request<WeatherAt>('GET', `/api/weather/at?lat=${lat}&lon=${lon}&time=${encodeURIComponent(time)}`),
+
+  // ---- duck forecast ----
+  getPrediction: (propertyId: string) =>
+    request<{ prediction: Prediction | null }>('GET', `/api/predictions?property_id=${propertyId}`),
+  refreshPrediction: (propertyId: string) =>
+    request<{ prediction: Prediction | null }>('POST', '/api/predictions/refresh', { property_id: propertyId }),
 
   // ---- photos ----
   listPhotos: (owner: { pin_id: string } | { hunt_log_id: string }) =>

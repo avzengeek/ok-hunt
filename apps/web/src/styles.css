@@ -338,3 +338,54 @@ select.field-select {
 }
 .viewer-meta { flex: 1; font-size: 0.9rem; }
 .viewer .icon-btn { background: rgba(255, 255, 255, 0.14); color: #fff; box-shadow: none; }
+
+/* ---------- duck forecast ---------- */
+/* Under the top bar, in browse mode: the today card, then any zoom hint. */
+.top-stack {
+  position: absolute; z-index: 5;
+  left: 10px; right: 62px; top: calc(env(safe-area-inset-top) + 72px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  pointer-events: none;
+}
+.top-stack > * { pointer-events: auto; }
+.top-stack .mode-hint { position: static; }
+.today-card {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 100%; min-height: var(--tap); padding: 6px 8px 6px 6px;
+  border: 0; border-radius: var(--radius); text-align: left;
+  background: var(--surface); box-shadow: var(--lift); font-weight: 600;
+}
+
+/* The score: a number over its word. Ink by default; hunter orange only
+   for a Great day, so the one bright thing on screen means "go". */
+.score {
+  flex: 0 0 auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 54px; height: 46px; padding: 0 6px; border-radius: 8px;
+  background: var(--fill); color: var(--ink); line-height: 1.05;
+}
+.score b { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score small { font-size: 0.68rem; font-weight: 600; }
+.score-good { background: var(--ink); color: var(--on-ink); }
+.score-great { background: var(--accent); color: #1f2a24; }
+.score-poor { color: var(--ink-2); }
+
+.forecast-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.forecast-meta .hint { margin: 0; }
+.forecast-days .list-row { min-height: 64px; }
+.day-detail { padding: 2px 0 14px; border-bottom: 1px solid var(--line); }
+.day-detail h4 { margin: 14px 0 6px; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+.factors { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.factors li { display: flex; gap: 10px; align-items: baseline; }
+.pts { flex: 0 0 42px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.pts.down { color: var(--danger); }
+.windows { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.windows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.windows dt { font-weight: 600; display: flex; flex-direction: column; }
+.windows dt small { font-weight: 400; color: var(--ink-2); font-size: 0.85rem; }
+.windows dd { margin: 0; font-weight: 600; }
+.day-detail > .hint { margin-top: 8px; }
+.blind-picks { margin: 0; padding: 0; list-style: none; }
+.blind-picks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.blind-picks .hint { margin: 0; }
+.link { padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; }
+.fine-print { margin-top: 16px; font-size: 0.8rem; }

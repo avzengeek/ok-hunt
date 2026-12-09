@@ -12,6 +12,7 @@ import {
   type Pin,
   type Position,
   type HuntLog,
+  type Prediction,
   type Property,
   type PropertyInput,
   type User,
@@ -28,6 +29,8 @@ import { UsersSheet } from './components/UsersSheet';
 import { HuntLogSheet } from './components/HuntLogSheet';
 import { HuntLogList } from './components/HuntLogList';
 import { Sheet } from './components/Sheet';
+import { ForecastSheet } from './components/ForecastSheet';
+import { TodayCard } from './components/TodayCard';
 import { Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
 
 type Mode =
@@ -60,7 +63,10 @@ function propertyPositions(p: Property | undefined): Position[] {
 
 /** The fields the API expects when saving a property. */
 function propertyInput(p: Property, patch: Partial<PropertyInput> = {}): PropertyInput {
-  return { name: p.name, notes: p.notes, timezone: p.timezone, boundary: p.boundary, updated_at: nowIso(), ...patch };
+  return {
+    name: p.name, notes: p.notes, timezone: p.timezone, boundary: p.boundary,
+    north_locations: p.north_locations, updated_at: nowIso(), ...patch,
+  };
 }
 
 /** Sheets that aren't about the map itself. Only one is open at a time. */
@@ -68,6 +74,7 @@ type Panel =
   | { kind: 'menu' }
   | { kind: 'logs' }
   | { kind: 'log'; log: HuntLog | null; pinId?: string | null; back: 'logs' | 'pin' | null }
+  | { kind: 'forecast' }
   | { kind: 'users' }
   | { kind: 'password' };
 
@@ -87,6 +94,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [logs, setLogs] = useState<HuntLog[]>([]);
+  const [prediction, setPrediction] = useState<Prediction | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   // Latest fix from the map's blue-dot tracker, if it's running.
   const lastFix = useRef<{ position: Position; at: number } | null>(null);
 
@@ -147,6 +156,41 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
   // Only re-fit when the PROPERTY changes, not every time a pin is added.
   useEffect(fitToProperty, [map, propertyId, property?.boundary, pins.length > 0]);
+
+  // ---- Duck forecast ----
+  const refreshForecast = useCallback(async (id: string) => {
+    setRefreshing(true);
+    try {
+      const { prediction } = await api.refreshPrediction(id);
+      setPrediction(prediction);
+    } catch (err) {
+      showToast(`Could not update the forecast: ${(err as Error).message}`);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    setPrediction(null);
+    if (!propertyId) return;
+    let cancelled = false;
+    api.getPrediction(propertyId).then(({ prediction }) => {
+      if (cancelled) return;
+      setPrediction(prediction);
+      // A brand-new property has no forecast until the worker's next run:
+      // ask for one now (only works once it has a boundary).
+      if (!prediction && properties.find((p) => p.id === propertyId)?.boundary) void refreshForecast(propertyId);
+    }, () => {});
+    return () => void (cancelled = true);
+    // Re-check when the boundary changes (drawing one makes a forecast possible).
+  }, [propertyId, !!property?.boundary, refreshForecast]);
+
+  // Opening the forecast re-reads it (no weather download), so blind
+  // suggestions reflect pins edited since it was loaded.
+  useEffect(() => {
+    if (panel?.kind !== 'forecast' || !propertyId) return;
+    api.getPrediction(propertyId).then(({ prediction }) => prediction && setPrediction(prediction), () => {});
+  }, [panel?.kind, propertyId]);
 
   // ---- Hunt logs ----
   useEffect(() => {
@@ -246,7 +290,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   };
 
   // ---- Properties ----
-  async function saveProperty(fields: { name: string; notes: string }) {
+  async function saveProperty(fields: { name: string; notes: string; north_locations: PropertyInput['north_locations'] }) {
     setSaving(true);
     try {
       const id = property && propertySheet === 'edit' ? property.id : newId();
@@ -357,8 +401,15 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         </button>
       </div>
 
-      {mode.kind === 'browse' && !anySheet && tooFarOut.length > 0 && (
-        <p className="mode-hint">Zoom in to see {tooFarOut.map((o) => o.label.toLowerCase()).join(' and ')}.</p>
+      {mode.kind === 'browse' && !anySheet && (
+        <div className="top-stack">
+          {prediction && property && (
+            <TodayCard prediction={prediction} timezone={property.timezone} onOpen={() => setPanel({ kind: 'forecast' })} />
+          )}
+          {tooFarOut.length > 0 && (
+            <p className="mode-hint">Zoom in to see {tooFarOut.map((o) => o.label.toLowerCase()).join(' and ')}.</p>
+          )}
+        </div>
       )}
 
       {/* ---- Crosshair for placing / moving a pin ---- */}
@@ -481,6 +532,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         <MenuSheet
           user={user}
           onHuntLogs={() => setPanel({ kind: 'logs' })}
+          onForecast={() => setPanel({ kind: 'forecast' })}
           onUsers={() => setPanel({ kind: 'users' })}
           onPassword={() => setPanel({ kind: 'password' })}
           onSignOut={signOut}
@@ -521,6 +573,22 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
             closeLog(panel.back, panel.pinId);
           }}
           onClose={() => closeLog(panel.back, panel.pinId)}
+        />
+      )}
+      {panel?.kind === 'forecast' && property && (
+        <ForecastSheet
+          property={property}
+          prediction={prediction}
+          refreshing={refreshing}
+          onRefresh={() => refreshForecast(property.id)}
+          onOpenPin={(pinId) => {
+            const pin = pins.find((p) => p.id === pinId);
+            if (!pin) return;
+            map?.easeTo({ center: pin.geom.coordinates });
+            setPanel(null);
+            openPin(pin, true);
+          }}
+          onClose={() => setPanel(null)}
         />
       )}
       {panel?.kind === 'users' && <UsersSheet me={user} onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
