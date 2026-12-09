@@ -404,3 +404,4 @@ select.field-select {
 /* ---------- offline map download ---------- */
 .progress { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 8px 0; }
 .progress > div { height: 100%; background: var(--ink); transition: width 0.2s; }
+.offline-map { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }

@@ -558,6 +558,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
             setMode({ kind: 'draw-boundary', points: [] });
           }}
           onDelete={deleteProperty}
+          onToast={showToast}
           onClose={() => setPropertySheet(null)}
         />
       )}

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { DEFAULT_NORTH_LOCATIONS, type Property, type PropertyInput } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
+import { OfflineMap } from './OfflineMap';
 
 interface Props {
   property: Property | null; // null = creating a new one
@@ -9,10 +10,11 @@ interface Props {
   onSave: (fields: { name: string; notes: string; north_locations: PropertyInput['north_locations'] }) => void;
   onDrawBoundary: () => void;
   onDelete: () => void;
+  onToast: (msg: string) => void;
   onClose: () => void;
 }
 
-export function PropertySheet({ property, saving, onSave, onDrawBoundary, onDelete, onClose }: Props) {
+export function PropertySheet({ property, saving, onSave, onDrawBoundary, onDelete, onToast, onClose }: Props) {
   const [name, setName] = useState(property?.name ?? '');
   const [notes, setNotes] = useState(property?.notes ?? '');
   const [north, setNorth] = useState(property?.north_locations ?? DEFAULT_NORTH_LOCATIONS);
@@ -83,6 +85,7 @@ export function PropertySheet({ property, saving, onSave, onDrawBoundary, onDele
           )}
         </div>
       </form>
+      {property && <OfflineMap property={property} onToast={onToast} />}
     </Sheet>
   );
 }
