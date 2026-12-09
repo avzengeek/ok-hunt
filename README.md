@@ -71,7 +71,7 @@ npm run dev:web
 Open **http://localhost:5173**. The server creates the database tables
 automatically the first time it starts. Code changes reload by themselves.
 
-> GPS ("📍 My GPS" and the blue dot) works on `localhost`, but not on a phone
+> GPS ("Use GPS" and the blue dot) works on `localhost`, but not on a phone
 > pointed at `http://<your-laptop-ip>:5173`. Browsers only allow GPS on
 > `https://` pages. On the real server, Tailscale provides the https.
 
