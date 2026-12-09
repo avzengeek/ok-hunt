@@ -4,7 +4,7 @@
 // The app is always in one "mode" — browsing, placing a pin, moving a pin, or
 // drawing a boundary. Keeping that in ONE state value (instead of several
 // booleans) makes impossible combinations impossible.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as MapLibreMap, LngLatBoundsLike } from 'maplibre-gl';
 import {
   TILE_SOURCES,
@@ -63,6 +63,8 @@ export function App() {
   const [propertySheet, setPropertySheet] = useState<'new' | 'edit' | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Latest fix from the map's blue-dot tracker, if it's running.
+  const lastFix = useRef<{ position: Position; at: number } | null>(null);
 
   const property = properties.find((p) => p.id === propertyId);
 
@@ -156,6 +158,10 @@ export function App() {
   }
 
   function placeAtMyLocation() {
+    // If the blue dot got a fix in the last 30 s, use it: instant, and the
+    // phone doesn't have to start a second GPS request.
+    const fix = lastFix.current;
+    if (fix && Date.now() - fix.at < 30_000) return startNewPinAt(fix.position);
     if (!navigator.geolocation) return showToast('This browser has no GPS access.');
     navigator.geolocation.getCurrentPosition(
       (pos) => startNewPinAt([pos.coords.longitude, pos.coords.latitude]),
@@ -245,6 +251,7 @@ export function App() {
         onPinClick={openPin}
         onMapClick={onMapClick}
         onReady={setMap}
+        onUserPosition={(position, at) => (lastFix.current = { position, at })}
       />
 
       {/* ---- Top bar ---- */}

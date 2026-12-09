@@ -39,6 +39,8 @@ interface Props {
   onPinClick: (pin: Pin) => void;
   onMapClick: (lngLat: Position) => void;
   onReady: (map: MapLibreMap) => void;
+  /** Called whenever the blue-dot tracker gets a new GPS fix. */
+  onUserPosition?: (position: Position, timestamp: number) => void;
 }
 
 // Oklahoma, roughly. Used until a property is selected.
@@ -134,10 +136,11 @@ export function MapView(props: Props) {
     map.addControl(new NavigationControl({ visualizePitch: false }), 'top-right');
     // Shows the blue "you are here" dot. Browsers only allow GPS on https://
     // (or localhost) — one reason we use Tailscale's HTTPS.
-    map.addControl(
-      new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
-      'top-right',
+    const geolocate = new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true });
+    geolocate.on('geolocate', (pos) =>
+      propsRef.current.onUserPosition?.([pos.coords.longitude, pos.coords.latitude], pos.timestamp),
     );
+    map.addControl(geolocate, 'top-right');
     map.addControl(new ScaleControl({ unit: 'imperial', maxWidth: 120 }), 'bottom-right');
 
     map.on('click', (e) => propsRef.current.onMapClick([e.lngLat.lng, e.lngLat.lat]));
