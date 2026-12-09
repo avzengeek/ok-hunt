@@ -81,7 +81,8 @@ select {
 .bottom-bar .btn { flex: 1; }
 /* Instructions for the current mode float at the top, out of the thumb zone. */
 .mode-hint {
-  position: fixed; z-index: 6; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 74px);
+  /* right: 68px leaves room for the map's zoom/GPS buttons. */
+  position: fixed; z-index: 6; left: 12px; right: 68px; top: calc(env(safe-area-inset-top) + 74px);
   margin: 0; padding: 10px 14px; border-radius: var(--radius);
   background: rgba(0, 0, 0, 0.8); text-align: center; font-weight: 600;
 }
