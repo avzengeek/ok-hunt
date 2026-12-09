@@ -43,6 +43,10 @@ function fakeOpenMeteo(calls: string[]): typeof fetch {
     const url = new URL(String(input));
     calls.push(url.toString());
     const date = url.searchParams.get('start_date')!;
+    // Simulate a dropped connection on the first try for this coordinate.
+    if (url.searchParams.get('latitude') === '35.00' && !calls.some((c, i) => i < calls.length - 1 && c.includes('latitude=35.00'))) {
+      throw new TypeError('fetch failed');
+    }
     const hours = Array.from({ length: 24 }, (_, h) => h);
     return Response.json({
       hourly: {
@@ -512,6 +516,12 @@ describe.skipIf(!url)('API', () => {
       }
       expect(weatherCalls.length - before).toBe(1);
       expect(weatherCalls.at(-1)).toContain('archive-api.open-meteo.com');
+    });
+
+    it('retries once when the connection drops', async () => {
+      const res = await api({ method: 'GET', url: '/api/weather/at?lat=35&lon=-97&time=2024-11-21T12:00:00Z' });
+      expect(res.statusCode).toBe(200);
+      expect(weatherCalls.filter((c) => c.includes('latitude=35.00'))).toHaveLength(2);
     });
 
     it('rejects far-future times and bad coordinates', async () => {

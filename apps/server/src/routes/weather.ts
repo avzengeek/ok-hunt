@@ -50,11 +50,15 @@ export async function weatherRoutes(app: FastifyInstance, opts: WeatherOptions =
     const base = kind === 'forecast' ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
     const url = `${base}?latitude=${la}&longitude=${lo}&hourly=${HOURLY.join(',')}` +
       `&wind_speed_unit=ms&timezone=GMT&start_date=${date}&end_date=${date}`;
-    let res: Response;
-    try {
-      res = await fetchFn(url, { signal: AbortSignal.timeout(15_000) });
-    } catch {
-      throw new HttpError(502, 'Could not reach the weather service. Enter the weather by hand.');
+    let res: Response | undefined;
+    // One retry: a dropped connection is common and usually works the second time.
+    for (let attempt = 1; !res; attempt++) {
+      try {
+        res = await fetchFn(url, { signal: AbortSignal.timeout(15_000) });
+      } catch {
+        if (attempt >= 2) throw new HttpError(502, 'Could not reach the weather service. Enter the weather by hand.');
+        await new Promise((r) => setTimeout(r, 500));
+      }
     }
     if (!res.ok) throw new HttpError(502, `The weather service answered ${res.status}. Enter the weather by hand.`);
     const hourly = ((await res.json()) as { hourly?: Hourly }).hourly;
