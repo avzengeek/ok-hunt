@@ -13,6 +13,7 @@ import { connect, type Sql } from '../src/db';
 import { runMigrations } from '../src/migrate';
 import { ensureOwnerUser } from '../src/users';
 import { buildApp } from '../src/app';
+import { tileBbox } from '../src/routes/tiles';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -50,6 +51,8 @@ describe.skipIf(!url)('API', () => {
         fetchFn: (async (input: string | URL | Request) => {
           upstreamCalls.push(String(input));
           if (String(input).includes('/tile/3/')) throw new TypeError('fetch failed');
+          // A map service reporting an error as XML with status 200.
+          if (String(input).includes('bbox=0.00,0.00,')) return new Response('<?xml version="1.0"?><error/>', { status: 200 });
           if (String(input).includes('/tile/1/')) return new Response('', { status: 404 });
           return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), { status: 200 });
         }) as typeof fetch,
@@ -185,6 +188,32 @@ describe.skipIf(!url)('API', () => {
   });
 
   describe('tile proxy', () => {
+    it('computes Web Mercator boxes for tiles', () => {
+      expect(tileBbox(0, 0, 0)).toBe('-20037508.34,-20037508.34,20037508.34,20037508.34');
+      // zoom 1, x=1, y=0 is the top-right quarter of the world
+      expect(tileBbox(1, 1, 0)).toBe('0.00,0.00,20037508.34,20037508.34');
+    });
+
+    it('passes Oklahoma parcels through without storing them', async () => {
+      const before = upstreamCalls.length;
+      for (let i = 0; i < 2; i++) {
+        const res = await app.inject({ method: 'GET', url: '/api/tiles/ok-parcels/14/3685/6530' });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers['x-tile-cache']).toBe('PASS');
+      }
+      expect(upstreamCalls.length).toBe(before + 2); // fetched both times
+      expect(upstreamCalls.at(-1)).toContain('okmaps.org/geoserver/wms');
+      expect(upstreamCalls.at(-1)).toMatch(/BBOX=-?\d+\.\d\d,/);
+      const stored = await fs.readdir(tileDir);
+      expect(stored).not.toContain('ok-parcels');
+    });
+
+    it('never serves or caches an error message as a tile', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/tiles/plss/1/1/0' });
+      expect(res.statusCode).toBe(502);
+      await expect(fs.stat(path.join(tileDir, 'plss/1/1/0'))).rejects.toThrow();
+    });
+
     it('fetches a tile once, then serves it from the disk cache', async () => {
       const first = await app.inject({ method: 'GET', url: '/api/tiles/usgs-imagery/12/900/1600' });
       expect(first.statusCode).toBe(200);
@@ -204,6 +233,7 @@ describe.skipIf(!url)('API', () => {
       // Upstream unreachable (no internet) → 502, not a crash.
       expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/3/0/0' })).statusCode).toBe(502);
       expect((await app.inject({ method: 'GET', url: '/api/tiles/google/1/0/0' })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'GET', url: '/api/tiles/constructor/1/0/0' })).statusCode).toBe(404);
       expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/2/9/0' })).statusCode).toBe(400);
       expect((await app.inject({ method: 'GET', url: '/api/tiles/usgs-topo/2/..%2F/0' })).statusCode).toBe(400);
     });
