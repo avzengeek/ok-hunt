@@ -134,3 +134,13 @@ describe('duck forecast engine', () => {
     expect(blindFit(90, [])).toBeNull();
   });
 });
+
+describe('acres on the phone', () => {
+  it('matches PostGIS closely', async () => {
+    const { boundaryAcres } = await import('@ok-hunt/shared');
+    // The square from api.test.ts. PostGIS (on the WGS84 spheroid) says 246.8 acres.
+    const sq = { type: 'Polygon' as const, coordinates: [[[-97.06, 36.12], [-97.05, 36.12], [-97.05, 36.13], [-97.06, 36.13], [-97.06, 36.12]] as [number, number][]] };
+    const acres = boundaryAcres(sq);
+    expect(Math.abs(acres - 246.8) / 246.8).toBeLessThan(0.005); // within half a percent
+  });
+});
