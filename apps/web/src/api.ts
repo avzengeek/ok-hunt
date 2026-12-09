@@ -1,9 +1,9 @@
 // All talk with the server goes through these functions.
 //
-// MILESTONE 4 NOTE: when offline mode arrives, the UI will call a local store
-// (IndexedDB) instead, and that store will call these functions to sync. The
-// request shapes (PUT with a client id + updated_at) are already the sync
-// format, so these functions won't change.
+// The screens mostly don't call these directly: they use the phone's local
+// store (offline/store.ts), and the sync (offline/sync.ts) calls the server.
+// Screens call the server directly only for online-only things: signing in,
+// managing hunters, weather lookups and refreshing the forecast.
 import type {
   AuthStatus,
   CreateUserInput,

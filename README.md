@@ -147,8 +147,8 @@ the address. Then add the other hunters from **Menu > Hunters**.
 
 ### 4. Publish it to your tailnet with HTTPS (Tailscale Serve)
 
-Phones need **https** for GPS, and in Milestone 4 for installing the app and
-using it offline. Tailscale can provide a real certificate for your server's
+Phones need **https** for GPS, for installing the app, and for using it
+offline. Tailscale can provide a real certificate for your server's
 tailnet name, so you don't have to manage certificates yourself.
 
 1. In the Tailscale admin console → **DNS**: make sure **MagicDNS** is on, then
@@ -240,6 +240,21 @@ Database migrations run automatically when the app starts.
   freeze is set per property under **Edit property**.
 - A pin shows its last five hunts. **Menu > Hunt logs** lists every hunt on
   the property, newest first.
+- **Install it on your phone:** open the https address. iPhone: Safari, then
+  **Share > Add to Home Screen**. Android: Chrome, then **⋮ > Add to Home
+  screen** (or **Install app**). It then opens full screen like a normal app.
+- **No signal at the ranch:** everything you've opened on the phone keeps
+  working: the map, pins, hunt logs, photos and the last duck forecast. Pins,
+  logs and photos you add are saved on the phone and sent when you have
+  signal again. A chip on the map says when you're offline or have edits
+  waiting; **Menu > Sync now** shows the details. Looking up past weather and
+  refreshing the forecast need signal.
+- **Download the map before you go:** **Edit property > Download for
+  offline**, on Wi-Fi. That saves satellite, topo and section lines around the
+  property so they show with no signal. Property lines (tax parcels) always
+  need a connection, because the state's terms don't allow storing them.
+- **Updates:** after the server is updated, phones pick up the new version the
+  next time the app is opened (sometimes it takes a second open).
 
 ## Tuning the duck forecast
 

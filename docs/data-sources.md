@@ -12,8 +12,9 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
   to use, cache or redistribute the tiles.
 - **Credit:** USGS asks for "USGS The National Map", which the app shows.
 - **How we use it:** our server proxies the tiles and caches each one on disk
-  (`/api/tiles/...`), so USGS is asked for each tile only once. Milestone 4 will
-  let phones download a property's tiles for offline use from our server.
+  (`/api/tiles/...`), so USGS is asked for each tile only once. Phones can download a
+  property's tiles for offline use from our server (Edit property > Download
+  for offline).
 - **Limits:** imagery is roughly 0.6–1 m per pixel (NAIP). The map uses real
   tiles up to zoom 16 and enlarges them beyond that, so it is softer than
   commercial imagery when zoomed all the way in. Imagery is typically 1–3
@@ -57,7 +58,7 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 - **Who:** Bureau of Land Management, CadNSDI national PLSS dataset
   (`Cadastral/BLM_Natl_PLSS_CadNSDI` map service).
 - **License:** U.S. government data, public domain. Caching is fine, so the
-  server keeps these tiles on disk and Milestone 4 can include them offline.
+  server keeps these tiles on disk and phones include them in offline downloads.
 - **Credit:** "Section lines: BLM PLSS CadNSDI".
 
 ### Not used, on purpose

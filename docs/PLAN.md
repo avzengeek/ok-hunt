@@ -28,8 +28,8 @@ its own time zone (`America/Chicago` for Oklahoma).
 | 8 | Units | Imperial |
 
 ## Stack
-React + Vite + TypeScript, MapLibre GL JS, Dexie/IndexedDB (M4), Workbox
-(M4) · Node 22 + Fastify + Zod + postgres.js with plain SQL migrations ·
+React + Vite + TypeScript, MapLibre GL JS, IndexedDB (via the small `idb`
+helper) and a hand-written service worker (M4) · Node 22 + Fastify + Zod + postgres.js with plain SQL migrations ·
 PostgreSQL 16 + PostGIS · Open-Meteo (weather), suncalc (sun/moon) · Docker
 Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
 
@@ -46,8 +46,11 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
 3. ✅ **Duck predictor v1:** scheduled forecast worker, cold front detection,
    rules-based scoring with a documented config, time windows, plain-English
    reasons, wind-based blind suggestions, forecast list + "today" card.
-4. **PWA + offline:** installable, offline tile download per property, local
-   data + outbox sync, cached forecasts.
+4. ✅ **PWA + offline:** installable, offline tile download per property, local
+   data + outbox sync, cached forecasts. Changes from the plan: `idb` (a
+   1 kB wrapper) instead of Dexie, and a ~120-line service worker instead of
+   Workbox. Both do far less than the libraries, but everything they do is
+   readable in one file.
 5. **Extras:** trail cam photo log, GPS tracks, stand assignments, high-score
    alerts.
 6. **Duck predictor v2:** blend in our own hunt log results, and show how much
