@@ -95,6 +95,10 @@ export async function propertyRoutes(app: FastifyInstance, sql: Sql) {
       WHERE properties.deleted_at IS NULL
         AND properties.updated_at <= EXCLUDED.updated_at
       RETURNING id`;
+    if (rows.length === 0) {
+      // Last-write-wins rejected this edit. Log it so nothing vanishes silently.
+      req.log.warn({ id, updated_at: input.updated_at }, 'Ignored older edit of %s', 'property');
+    }
     return { applied: rows.length > 0, record: await getProperty(sql, id) };
   });
 

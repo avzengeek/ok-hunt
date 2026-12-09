@@ -77,6 +77,10 @@ export async function pinRoutes(app: FastifyInstance, sql: Sql) {
       WHERE pins.deleted_at IS NULL
         AND pins.updated_at <= EXCLUDED.updated_at
       RETURNING id`;
+    if (rows.length === 0) {
+      // Last-write-wins rejected this edit. Log it so nothing vanishes silently.
+      req.log.warn({ id, updated_at: input.updated_at }, 'Ignored older edit of %s', 'pin');
+    }
     return { applied: rows.length > 0, record: await getPin(sql, id) };
   });
 
