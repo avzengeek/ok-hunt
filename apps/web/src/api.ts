@@ -4,30 +4,81 @@
 // (IndexedDB) instead, and that store will call these functions to sync. The
 // request shapes (PUT with a client id + updated_at) are already the sync
 // format, so these functions won't change.
-import type { Pin, PinInput, Property, PropertyInput, WriteResult } from '@ok-hunt/shared';
+import type {
+  AuthStatus,
+  CreateUserInput,
+  HuntLog,
+  HuntLogInput,
+  Photo,
+  PhotoInput,
+  Pin,
+  PinInput,
+  Property,
+  PropertyInput,
+  UpdateUserInput,
+  User,
+  WeatherAt,
+  WriteResult,
+} from '@ok-hunt/shared';
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** Fired when the server says the session is gone; the app shows the login screen. */
+export const SIGNED_OUT_EVENT = 'okhunt:signed-out';
+
+async function request<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
+  const raw = body instanceof Blob;
   const res = await fetch(url, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? undefined : { 'Content-Type': raw ? body.type : contentType },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
+    // 401 on anything but the login form itself = signed out (expired, or
+    // an admin reset the password). Tell the app.
+    if (res.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
     throw new Error(data.error ?? `Request failed (${res.status})`);
   }
   return res.json() as Promise<T>;
 }
 
+const deleted = () => ({ deleted_at: new Date().toISOString() });
+
 export const api = {
+  // ---- accounts ----
+  authStatus: () => request<AuthStatus>('GET', '/api/auth/status'),
+  setup: (input: { username: string; display_name: string; password: string }) =>
+    request<{ ok: true }>('POST', '/api/auth/setup', input),
+  login: (username: string, password: string) => request<{ ok: true }>('POST', '/api/auth/login', { username, password }),
+  logout: () => request<{ ok: true }>('POST', '/api/auth/logout', {}),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ ok: true }>('POST', '/api/auth/password', { current_password, new_password }),
+  listUsers: () => request<User[]>('GET', '/api/users'),
+  createUser: (input: CreateUserInput) => request<User>('POST', '/api/users', input),
+  updateUser: (id: string, input: UpdateUserInput) => request<User>('PATCH', `/api/users/${id}`, input),
+
+  // ---- map data ----
   listProperties: () => request<Property[]>('GET', '/api/properties'),
   saveProperty: (id: string, input: PropertyInput) =>
     request<WriteResult<Property>>('PUT', `/api/properties/${id}`, input),
-  deleteProperty: (id: string) =>
-    request<WriteResult<Property>>('DELETE', `/api/properties/${id}`, { deleted_at: new Date().toISOString() }),
+  deleteProperty: (id: string) => request<WriteResult<Property>>('DELETE', `/api/properties/${id}`, deleted()),
 
   listPins: (propertyId: string) => request<Pin[]>('GET', `/api/pins?property_id=${propertyId}`),
   savePin: (id: string, input: PinInput) => request<WriteResult<Pin>>('PUT', `/api/pins/${id}`, input),
-  deletePin: (id: string) =>
-    request<WriteResult<Pin>>('DELETE', `/api/pins/${id}`, { deleted_at: new Date().toISOString() }),
+  deletePin: (id: string) => request<WriteResult<Pin>>('DELETE', `/api/pins/${id}`, deleted()),
+
+  // ---- hunt logs ----
+  listHuntLogs: (propertyId: string, pinId?: string) =>
+    request<HuntLog[]>('GET', `/api/hunt-logs?property_id=${propertyId}${pinId ? `&pin_id=${pinId}` : ''}`),
+  saveHuntLog: (id: string, input: HuntLogInput) => request<WriteResult<HuntLog>>('PUT', `/api/hunt-logs/${id}`, input),
+  deleteHuntLog: (id: string) => request<WriteResult<HuntLog>>('DELETE', `/api/hunt-logs/${id}`, deleted()),
+  weatherAt: (lat: number, lon: number, time: string) =>
+    request<WeatherAt>('GET', `/api/weather/at?lat=${lat}&lon=${lon}&time=${encodeURIComponent(time)}`),
+
+  // ---- photos ----
+  listPhotos: (owner: { pin_id: string } | { hunt_log_id: string }) =>
+    request<Photo[]>('GET', `/api/photos?${new URLSearchParams(owner)}`),
+  savePhoto: (id: string, input: PhotoInput) => request<WriteResult<Photo>>('PUT', `/api/photos/${id}`, input),
+  uploadPhotoFile: (id: string, image: Blob) => request<Photo>('PUT', `/api/photos/${id}/file`, image),
+  deletePhoto: (id: string) => request<WriteResult<Photo>>('DELETE', `/api/photos/${id}`, deleted()),
+  photoUrl: (id: string) => `/api/photos/${id}/file`,
 };

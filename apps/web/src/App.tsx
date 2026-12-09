@@ -11,8 +11,10 @@ import {
   TILE_SOURCES,
   type Pin,
   type Position,
+  type HuntLog,
   type Property,
   type PropertyInput,
+  type User,
 } from '@ok-hunt/shared';
 import { api } from './api';
 import { newId, nowIso } from './ids';
@@ -20,7 +22,13 @@ import { MapView } from './map/MapView';
 import { PinSheet, type PinDraft } from './components/PinSheet';
 import { PropertySheet } from './components/PropertySheet';
 import { LayersSheet } from './components/LayersSheet';
-import { Layers, LocateFixed, Maximize2, Plus, Undo2 } from 'lucide-react';
+import { MenuSheet } from './components/MenuSheet';
+import { PasswordSheet } from './components/PasswordSheet';
+import { UsersSheet } from './components/UsersSheet';
+import { HuntLogSheet } from './components/HuntLogSheet';
+import { HuntLogList } from './components/HuntLogList';
+import { Sheet } from './components/Sheet';
+import { Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
 
 type Mode =
   | { kind: 'browse' }
@@ -55,7 +63,15 @@ function propertyInput(p: Property, patch: Partial<PropertyInput> = {}): Propert
   return { name: p.name, notes: p.notes, timezone: p.timezone, boundary: p.boundary, updated_at: nowIso(), ...patch };
 }
 
-export function App() {
+/** Sheets that aren't about the map itself. Only one is open at a time. */
+type Panel =
+  | { kind: 'menu' }
+  | { kind: 'logs' }
+  | { kind: 'log'; log: HuntLog | null; pinId?: string | null; back: 'logs' | 'pin' | null }
+  | { kind: 'users' }
+  | { kind: 'password' };
+
+export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [baseLayerId, setBaseLayerId] = useState(recall('baseLayer') ?? TILE_SOURCES[0].id);
   const [overlayIds, setOverlayIds] = useState<string[]>(() => JSON.parse(recall('overlays') ?? '[]'));
@@ -69,6 +85,8 @@ export function App() {
   const [propertySheet, setPropertySheet] = useState<'new' | 'edit' | null>(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [logs, setLogs] = useState<HuntLog[]>([]);
   // Latest fix from the map's blue-dot tracker, if it's running.
   const lastFix = useRef<{ position: Position; at: number } | null>(null);
 
@@ -124,8 +142,31 @@ export function App() {
     if (box) map.fitBounds(box, { padding: 60, maxZoom: 16, duration: 600 });
   }, [map, property, pins]);
 
+  // Is any sheet open? Then the bottom bar and hints step aside.
+  const anySheet = !!(pinDraft || propertySheet || layersOpen || panel);
+
   // Only re-fit when the PROPERTY changes, not every time a pin is added.
   useEffect(fitToProperty, [map, propertyId, property?.boundary, pins.length > 0]);
+
+  // ---- Hunt logs ----
+  useEffect(() => {
+    if (panel?.kind !== 'logs' || !propertyId) return;
+    api.listHuntLogs(propertyId).then(setLogs, (err) => showToast(`Could not load hunt logs: ${err.message}`));
+  }, [panel?.kind, propertyId, showToast]);
+
+  /** Leave the log form: back to where it was opened from. */
+  function closeLog(back: 'logs' | 'pin' | null, pinId?: string | null) {
+    if (back === 'pin' && pinId) {
+      const pin = pins.find((p) => p.id === pinId);
+      setPanel(null);
+      if (pin) openPin(pin, true);
+    } else setPanel(back === 'logs' ? { kind: 'logs' } : null);
+  }
+
+  async function signOut() {
+    await api.logout().catch(() => {});
+    onSignOut();
+  }
 
   // ---- Pins ----
   function startNewPinAt(coordinates: Position) {
@@ -133,8 +174,9 @@ export function App() {
     setPinDraft({ id: newId(), isNew: true, type: 'stand', name: 'Stand', notes: '', good_winds: [], coordinates });
   }
 
-  function openPin(pin: Pin) {
-    if (mode.kind !== 'browse') return;
+  function openPin(pin: Pin, force = false) {
+    if (mode.kind !== 'browse' && !force) return;
+    if (panel && !force) return;
     setPinDraft({
       id: pin.id,
       isNew: false,
@@ -283,6 +325,9 @@ export function App() {
 
       {/* ---- Top bar ---- */}
       <div className="top-bar">
+        <button type="button" className="icon-btn" aria-label="Menu" onClick={() => setPanel({ kind: 'menu' })}>
+          <Menu size={22} aria-hidden />
+        </button>
         <select
           aria-label="Property"
           value={propertyId ?? ''}
@@ -312,7 +357,7 @@ export function App() {
         </button>
       </div>
 
-      {mode.kind === 'browse' && !pinDraft && !propertySheet && !layersOpen && tooFarOut.length > 0 && (
+      {mode.kind === 'browse' && !anySheet && tooFarOut.length > 0 && (
         <p className="mode-hint">Zoom in to see {tooFarOut.map((o) => o.label.toLowerCase()).join(' and ')}.</p>
       )}
 
@@ -320,7 +365,7 @@ export function App() {
       {(mode.kind === 'place-pin' || mode.kind === 'move-pin') && <div className="crosshair" aria-hidden />}
 
       {/* ---- Bottom bar: changes with the mode ---- */}
-      {!pinDraft && !propertySheet && !layersOpen && (
+      {!anySheet && (
         <div className="bottom-bar">
           {mode.kind === 'browse' && (
             <>
@@ -384,6 +429,16 @@ export function App() {
         <PinSheet
           key={pinDraft.id}
           draft={pinDraft}
+          propertyId={propertyId!}
+          onToast={showToast}
+          onNewLog={() => {
+            setPanel({ kind: 'log', log: null, pinId: pinDraft.id, back: 'pin' });
+            setPinDraft(null);
+          }}
+          onOpenLog={(log) => {
+            setPanel({ kind: 'log', log, pinId: pinDraft.id, back: 'pin' });
+            setPinDraft(null);
+          }}
           saving={saving}
           onSave={savePin}
           onDelete={() => deletePin(pinDraft.id)}
@@ -419,6 +474,63 @@ export function App() {
           }}
           onDelete={deleteProperty}
           onClose={() => setPropertySheet(null)}
+        />
+      )}
+
+      {panel?.kind === 'menu' && (
+        <MenuSheet
+          user={user}
+          onHuntLogs={() => setPanel({ kind: 'logs' })}
+          onUsers={() => setPanel({ kind: 'users' })}
+          onPassword={() => setPanel({ kind: 'password' })}
+          onSignOut={signOut}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === 'logs' && (
+        <Sheet title={`Hunt logs${property ? `: ${property.name}` : ''}`} onClose={() => setPanel(null)}>
+          {logs.length ? (
+            <HuntLogList logs={logs} showPin onOpen={(log) => setPanel({ kind: 'log', log, back: 'logs' })} />
+          ) : (
+            <p className="hint">No hunts logged yet. After a hunt, log it here or from the pin you hunted.</p>
+          )}
+          <div className="actions">
+            <button type="button" className="btn primary" disabled={!property}
+              onClick={() => setPanel({ kind: 'log', log: null, back: 'logs' })}>
+              New hunt log
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {panel?.kind === 'log' && propertyId && (
+        <HuntLogSheet
+          key={panel.log?.id ?? 'new'}
+          log={panel.log}
+          propertyId={propertyId}
+          propertyCenter={property?.center?.coordinates ?? null}
+          pins={pins}
+          defaultPinId={panel.pinId}
+          me={user}
+          onToast={showToast}
+          onSaved={() => {
+            showToast('Hunt log saved.');
+            closeLog(panel.back, panel.pinId);
+          }}
+          onDeleted={() => {
+            showToast('Hunt log deleted.');
+            closeLog(panel.back, panel.pinId);
+          }}
+          onClose={() => closeLog(panel.back, panel.pinId)}
+        />
+      )}
+      {panel?.kind === 'users' && <UsersSheet me={user} onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
+      {panel?.kind === 'password' && (
+        <PasswordSheet
+          onDone={() => {
+            showToast('Password changed. Your other devices are signed out.');
+            setPanel(null);
+          }}
+          onClose={() => setPanel({ kind: 'menu' })}
         />
       )}
 

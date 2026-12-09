@@ -1,15 +1,20 @@
 // Create / edit a pin.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { NotebookPen } from 'lucide-react';
 import {
   PIN_TYPES,
   WIND_AWARE_PIN_TYPES,
   pinTypeInfo,
   type CompassPoint,
+  type HuntLog,
   type PinTypeKey,
 } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
 import { PinIcon } from '../pinIcons';
 import { WindPicker } from './WindPicker';
+import { Photos } from './Photos';
+import { HuntLogList } from './HuntLogList';
+import { api } from '../api';
 
 export interface PinDraft {
   id: string;
@@ -25,6 +30,10 @@ export interface PinDraft {
 
 interface Props {
   draft: PinDraft;
+  propertyId: string;
+  onNewLog: () => void;
+  onOpenLog: (log: HuntLog) => void;
+  onToast: (msg: string) => void;
   saving: boolean;
   onSave: (draft: PinDraft) => void;
   onDelete: () => void;
@@ -32,13 +41,19 @@ interface Props {
   onClose: () => void;
 }
 
-export function PinSheet({ draft, saving, onSave, onDelete, onMove, onClose }: Props) {
+export function PinSheet({ draft, propertyId, onNewLog, onOpenLog, onToast, saving, onSave, onDelete, onMove, onClose }: Props) {
   const [d, setD] = useState(draft);
   // While the name is still the automatic one, changing the type renames it.
   const [nameTouched, setNameTouched] = useState(!draft.isNew);
   const set = (patch: Partial<PinDraft>) => setD((prev) => ({ ...prev, ...patch }));
 
   const showWinds = WIND_AWARE_PIN_TYPES.includes(d.type);
+
+  // The last few hunts at this spot.
+  const [logs, setLogs] = useState<HuntLog[]>([]);
+  useEffect(() => {
+    if (!draft.isNew) api.listHuntLogs(propertyId, draft.id).then(setLogs, () => {});
+  }, [draft.id, draft.isNew, propertyId]);
 
   return (
     <Sheet title={d.isNew ? 'New pin' : 'Edit pin'} onClose={onClose}>
@@ -88,6 +103,25 @@ export function PinSheet({ draft, saving, onSave, onDelete, onMove, onClose }: P
 
         <label className="field-label" htmlFor="pin-notes">Notes</label>
         <textarea id="pin-notes" rows={3} value={d.notes} maxLength={5000} onChange={(e) => set({ notes: e.target.value })} />
+
+        {!d.isNew && (
+          <>
+            <label className="field-label">Photos</label>
+            <Photos owner={{ property_id: propertyId, pin_id: d.id }} onError={onToast} />
+
+            <div className="section-head">
+              <h3>Hunts here</h3>
+              <button type="button" className="btn small" onClick={onNewLog}>
+                <NotebookPen size={18} aria-hidden /> Log a hunt
+              </button>
+            </div>
+            {logs.length ? (
+              <HuntLogList logs={logs.slice(0, 5)} showPin={false} onOpen={onOpenLog} />
+            ) : (
+              <p className="hint">No hunts logged here yet.</p>
+            )}
+          </>
+        )}
 
         <dl className="meta">
           <dt>Location</dt>
