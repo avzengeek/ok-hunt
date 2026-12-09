@@ -190,21 +190,20 @@ Database migrations run automatically when the app starts.
 ## Using it (Milestone 1)
 
 - **Create a property:** on first launch you're asked for a name.
-- **Draw its boundary:** property menu (top-left) → **✎ Edit … / boundary** →
-  **Draw boundary**, tap each corner, then **Finish**. Acreage is calculated
+- **Draw its boundary:** property menu (top left), then **Edit property**, then
+  **Draw boundary**. Tap each corner, then **Finish**. Acreage is calculated
   for you.
-- **Add a pin:** **＋ Pin**, move the map so the crosshair is on the spot, then
-  **Place here**. Or use **📍 My GPS** to drop it where you're standing. Pick
-  a type and name, and for blinds, the **good wind directions**: the directions
-  the wind can blow *from* and still hunt that spot. The duck forecast uses them
-  later to suggest blinds.
-- **Edit / move / delete a pin:** tap it.
-- **Switch maps and overlays:** **🗺️ Layers** (top-right). Choose Satellite,
-  Topo or Topo 2, and switch on **Property lines** (Oklahoma tax parcels with
-  owner names, zoom in to see them, online only) and **Section lines** (PLSS
-  sections and township/range). Your choices are remembered.
-
----
+- **Add a pin:** tap **Add pin**, move the map so the crosshair is on the spot,
+  then **Place pin**, or **Use GPS** to drop it where you're standing. Pick a
+  type and a name. For blinds, also pick the **good wind directions**: the
+  directions the wind can blow *from* and still hunt that spot. The duck
+  forecast uses them later to suggest blinds.
+- **Edit, move or delete a pin:** tap it.
+- **Map layers:** the layers button (top right). Choose Satellite, Topo or
+  Topo 2, and switch on **Property lines** (Oklahoma tax parcels with owner
+  names; zoom in to see them; needs a connection) and **Section lines** (survey
+  sections and township/range). An orange dot on the button means an overlay
+  is on. Your choices are remembered.
 
 ## Map and data sources
 
