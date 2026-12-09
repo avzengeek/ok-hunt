@@ -20,6 +20,7 @@ import { MapView } from './map/MapView';
 import { PinSheet, type PinDraft } from './components/PinSheet';
 import { PropertySheet } from './components/PropertySheet';
 import { LayersSheet } from './components/LayersSheet';
+import { Layers, LocateFixed, Maximize2, Plus, Undo2 } from 'lucide-react';
 
 type Mode =
   | { kind: 'browse' }
@@ -215,7 +216,7 @@ export function App() {
       setProperties((list) => [...list.filter((p) => p.id !== id), record].sort((a, b) => a.name.localeCompare(b.name)));
       setPropertyId(id);
       setPropertySheet(null);
-      if (!record.boundary) showToast('Tip: pick "✎ Edit…" in the property menu, then "Draw boundary".');
+      if (!record.boundary) showToast('Next: open the property menu, choose Edit property, then Draw boundary.');
     } catch (err) {
       showToast(`Save failed: ${(err as Error).message}`);
     } finally {
@@ -232,7 +233,7 @@ export function App() {
       const { record } = await api.saveProperty(property.id, propertyInput(property, { boundary: { type: 'Polygon', coordinates: [ring] } }));
       setProperties((list) => list.map((p) => (p.id === record.id ? record : p)));
       setMode({ kind: 'browse' });
-      showToast(`Boundary saved: ${record.acres?.toLocaleString()} acres.`);
+      showToast(`Boundary saved. ${record.acres?.toLocaleString()} acres.`);
     } catch (err) {
       showToast((err as Error).message);
     } finally {
@@ -296,12 +297,18 @@ export function App() {
           {properties.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
-          {property && <option value="__edit">✎ Edit {property.name} / boundary…</option>}
-          <option value="__new">＋ New property…</option>
+          {property && <option value="__edit">Edit property…</option>}
+          <option value="__new">New property…</option>
         </select>
-        <button type="button" className="btn layers-btn" onClick={() => setLayersOpen(true)}>
-          🗺️ Layers
-          {overlayIds.length > 0 && <span className="badge">{overlayIds.length}</span>}
+        <button
+          type="button"
+          className="icon-btn layers-btn"
+          aria-label={`Map layers${overlayIds.length ? ` (${overlayIds.length} overlays on)` : ''}`}
+          onClick={() => setLayersOpen(true)}
+        >
+          <Layers size={22} aria-hidden />
+          {/* A dot means at least one overlay is switched on. */}
+          {overlayIds.length > 0 && <span className="dot" aria-hidden />}
         </button>
       </div>
 
@@ -317,21 +324,23 @@ export function App() {
         <div className="bottom-bar">
           {mode.kind === 'browse' && (
             <>
-              <button type="button" className="btn" onClick={fitToProperty} disabled={!property}>
-                ⤢ Fit
+              <button type="button" className="icon-btn" aria-label="Fit to property" onClick={fitToProperty} disabled={!property}>
+                <Maximize2 size={22} aria-hidden />
               </button>
               <button type="button" className="btn primary big" disabled={!property} onClick={() => setMode({ kind: 'place-pin' })}>
-                ＋ Pin
+                <Plus size={22} aria-hidden /> Add pin
               </button>
             </>
           )}
 
           {mode.kind === 'place-pin' && (
             <>
-              <p className="mode-hint">Move the map so the crosshair is on the spot.</p>
+              <p className="mode-hint">Move the map to put the crosshair on the spot.</p>
               <button type="button" className="btn" onClick={() => setMode({ kind: 'browse' })}>Cancel</button>
-              <button type="button" className="btn" onClick={placeAtMyLocation}>📍 My GPS</button>
-              <button type="button" className="btn primary" onClick={() => startNewPinAt(mapCenter())}>Place here</button>
+              <button type="button" className="btn" onClick={placeAtMyLocation}>
+                <LocateFixed size={20} aria-hidden /> Use GPS
+              </button>
+              <button type="button" className="btn primary" onClick={() => startNewPinAt(mapCenter())}>Place pin</button>
             </>
           )}
 
@@ -350,17 +359,17 @@ export function App() {
                   void savePin(d);
                 }}
               >
-                Set location
+                Save location
               </button>
             </>
           )}
 
           {mode.kind === 'draw-boundary' && (
             <>
-              <p className="mode-hint">Tap the map at each corner of the property ({mode.points.length} so far).</p>
+              <p className="mode-hint">Tap each corner of the property. {mode.points.length} so far.</p>
               <button type="button" className="btn" onClick={() => setMode({ kind: 'browse' })}>Cancel</button>
               <button type="button" className="btn" disabled={!mode.points.length} onClick={() => setMode({ kind: 'draw-boundary', points: mode.points.slice(0, -1) })}>
-                ↶ Undo
+                <Undo2 size={20} aria-hidden /> Undo
               </button>
               <button type="button" className="btn primary" disabled={mode.points.length < 3 || saving} onClick={() => finishBoundary(mode.points)}>
                 Finish

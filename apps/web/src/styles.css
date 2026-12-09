@@ -1,24 +1,28 @@
-/* Outdoor-first styling:
-   - dark UI so the map stands out and it's easy on the eyes before dawn
-   - blaze orange for the main actions: high contrast in sunlight
-   - every tap target at least 48px tall (gloves, cold fingers)
-   - env(safe-area-inset-*) keeps buttons clear of the iPhone notch/home bar */
+/* Minimal field style.
+   - The map is the hero; interface pieces are flat white surfaces that stay
+     out of the way and read well in direct sunlight.
+   - One accent: hunter orange, used only for the main action and the
+     property boundary. Everything else is spruce ink on white.
+   - Line icons, no emoji. Sentence-case labels.
+   - Tap targets stay at least 48px (gloves, cold fingers), and
+     env(safe-area-inset-*) keeps controls clear of the notch / home bar. */
 
 :root {
-  --bg: #111611;
-  --panel: #1c231c;
-  --panel-2: #283228;
-  --text: #f4f6f2;
-  --muted: #b5c0b2;
-  --accent: #ff7a1a;
-  --accent-text: #1a0d00;
-  --danger: #ff4d4d;
+  --surface: #ffffff;
+  --ink: #1f2a24;        /* spruce ink: text, pins, selected states */
+  --ink-2: #56635b;      /* secondary text */
+  --line: #d3d9d5;       /* hairlines and input borders */
+  --fill: #eef1ef;       /* unselected buttons */
+  --accent: #ff6a13;     /* hunter orange */
+  --danger: #b42318;
   --tap: 52px;
-  --radius: 12px;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius: 10px;
+  --lift: 0 1px 3px rgba(31, 42, 36, 0.28); /* just enough to separate from imagery */
+  font-family: 'Public Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 17px;
-  color: var(--text);
-  background: var(--bg);
+  line-height: 1.4;
+  color: var(--ink);
+  background: #e7ebe8;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -28,204 +32,195 @@ html, body, #root, .app { margin: 0; height: 100%; overflow: hidden; }
 .map { position: absolute; inset: 0; }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+svg { flex: 0 0 auto; }
 
 /* ---------- buttons ---------- */
 .btn {
-  min-height: var(--tap);
-  padding: 0 18px;
-  border: 2px solid #4a5a48;
-  border-radius: var(--radius);
-  background: var(--panel-2);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--tap); padding: 0 18px;
+  border: 0; border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--lift);
   font-weight: 600;
-  cursor: pointer;
 }
-.btn:disabled { opacity: 0.45; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
-.btn.big { flex: 1; font-size: 1.2rem; }
+.btn:disabled, .icon-btn:disabled { opacity: 0.4; }
+.btn.primary { background: var(--accent); color: var(--ink); }
+.btn.danger { color: var(--danger); }
+.btn.big { flex: 1; font-size: 1.1rem; }
 .icon-btn {
-  min-width: var(--tap); min-height: var(--tap);
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--panel-2); font-size: 1.3rem; cursor: pointer;
+  display: inline-grid; place-items: center;
+  width: var(--tap); height: var(--tap); flex: 0 0 auto;
+  border: 0; border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--lift);
 }
+
+/* Inside sheets, buttons sit on white, so they use a fill instead of a lift. */
+.sheet .btn { box-shadow: none; background: var(--fill); }
+.sheet .btn.primary { background: var(--accent); }
+.sheet .icon-btn { box-shadow: none; background: transparent; }
 
 /* ---------- top bar ---------- */
 .top-bar {
-  position: absolute; left: 0; right: 60px; top: 0;
+  position: absolute; left: 0; right: 62px; top: 0; z-index: 5;
   display: flex; gap: 8px;
   padding: calc(env(safe-area-inset-top) + 10px) 10px 10px;
-  pointer-events: none; /* let map drags pass through the gaps */
-  z-index: 5;
+  pointer-events: none; /* map drags pass through the gaps */
 }
 .top-bar > * { pointer-events: auto; }
 select {
   min-height: var(--tap); min-width: 0; flex: 1;
-  padding: 0 12px;
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--panel); font-weight: 600;
+  padding: 0 14px;
+  border: 0; border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--lift);
+  font-weight: 600;
 }
-.layers-btn { flex: 0 0 auto; position: relative; background: var(--panel); white-space: nowrap; }
-.badge {
-  display: inline-grid; place-items: center; margin-left: 6px;
-  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
-  background: var(--accent); color: var(--accent-text); font-size: 0.8rem;
+.layers-btn { position: relative; }
+.dot {
+  position: absolute; top: 9px; right: 9px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--surface);
 }
 
-/* MapLibre's own controls: make them bigger and push them below our bar. */
-.maplibregl-ctrl-top-right { top: calc(env(safe-area-inset-top) + 4px); }
+/* MapLibre's own controls, matched to ours. */
+.maplibregl-ctrl-top-right { top: calc(env(safe-area-inset-top) + 0px); }
+.maplibregl-ctrl-group { border-radius: var(--radius) !important; box-shadow: var(--lift) !important; }
 .maplibregl-ctrl-group button { width: 44px; height: 44px; }
-.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 84px); }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 76px); }
+.maplibregl-ctrl-scale { border-color: var(--ink); color: var(--ink); background: rgba(255, 255, 255, 0.8); }
 
 /* ---------- bottom bar ---------- */
 .bottom-bar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
-  display: flex; flex-wrap: wrap; gap: 8px;
-  padding: 10px 10px calc(env(safe-area-inset-bottom) + 10px);
-  background: linear-gradient(to top, rgba(17, 22, 17, 0.95) 60%, rgba(17, 22, 17, 0));
+  display: flex; gap: 8px;
+  padding: 10px 10px calc(env(safe-area-inset-bottom) + 12px);
 }
 .bottom-bar .btn { flex: 1; }
+
 /* Instructions for the current mode float at the top, out of the thumb zone. */
 .mode-hint {
-  /* right: 68px leaves room for the map's zoom/GPS buttons. */
-  position: fixed; z-index: 6; left: 12px; right: 68px; top: calc(env(safe-area-inset-top) + 74px);
+  position: fixed; z-index: 6;
+  left: 10px; right: 62px; top: calc(env(safe-area-inset-top) + 72px);
   margin: 0; padding: 10px 14px; border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.8); text-align: center; font-weight: 600;
+  background: var(--surface); box-shadow: var(--lift);
+  font-weight: 500;
 }
 
-/* ---------- crosshair ---------- */
+/* ---------- crosshair: a thin plus, white with a dark edge ---------- */
 .crosshair {
   position: absolute; left: 50%; top: 50%;
-  width: 56px; height: 56px; margin: -28px 0 0 -28px;
+  width: 44px; height: 44px; margin: -22px 0 0 -22px;
   pointer-events: none;
-  border: 3px solid var(--accent); border-radius: 50%;
-  box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
 }
 .crosshair::before, .crosshair::after {
-  content: ''; position: absolute; background: var(--accent); box-shadow: 0 0 0 1px #000;
+  content: ''; position: absolute; background: #fff;
+  box-shadow: 0 0 0 1px var(--ink);
 }
-.crosshair::before { left: 50%; top: -14px; bottom: -14px; width: 3px; margin-left: -1.5px; }
-.crosshair::after { top: 50%; left: -14px; right: -14px; height: 3px; margin-top: -1.5px; }
+.crosshair::before { left: 21px; top: 0; width: 2px; height: 44px; }
+.crosshair::after { top: 21px; left: 0; height: 2px; width: 44px; }
 
 /* ---------- pin markers ---------- */
-/* The marker element is just the teardrop; the label hangs below it with
-   position:absolute so it doesn't change the element's size. That way the
-   map anchors the teardrop's tip (not the label) on the exact spot. */
-.pin-marker {
-  position: relative;
-  display: block;
-  background: none; border: 0; padding: 0; cursor: pointer;
-}
-.pin-icon {
+.pin-marker { position: relative; display: block; padding: 0; border: 0; background: none; }
+.pin-dot {
   display: grid; place-items: center;
-  width: 40px; height: 40px;
-  font-size: 22px;
-  background: var(--panel); border: 3px solid var(--pin-color); border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  width: 38px; height: 38px; border-radius: 50%;
+  background: var(--ink); color: #fff;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-/* Counter-rotate the emoji so it stands upright inside the rotated teardrop. */
-.pin-icon > span { transform: rotate(45deg); line-height: 1; }
+.pin-marker.selected .pin-dot { box-shadow: 0 0 0 3px var(--accent), 0 1px 4px rgba(0, 0, 0, 0.45); }
 .pin-label {
-  position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%);
-  max-width: 140px;
-  padding: 1px 6px; border-radius: 6px;
-  background: rgba(0, 0, 0, 0.7); color: #fff;
-  font-size: 13px; font-weight: 600;
+  position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+  max-width: 140px; padding: 1px 7px; border-radius: 6px;
+  background: var(--surface); color: var(--ink);
+  font-size: 13px; font-weight: 600; box-shadow: var(--lift);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.pin-marker.selected .pin-icon { border-width: 4px; box-shadow: 0 0 0 4px var(--accent); }
 
 /* ---------- bottom sheet ---------- */
 .sheet {
-  position: absolute; left: 0; right: 0; bottom: 0;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
   max-height: 85%;
   display: flex; flex-direction: column;
-  background: var(--panel);
-  border-radius: 18px 18px 0 0;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
-  z-index: 10; /* above MapLibre's own buttons */
-  animation: slide-up 0.18s ease-out;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -2px 16px rgba(31, 42, 36, 0.25);
+  animation: sheet-in 0.16s ease-out;
 }
-@keyframes slide-up { from { transform: translateY(40px); opacity: 0; } }
-.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 4px; }
-.sheet-header h2 { margin: 0; font-size: 1.25rem; }
-.sheet-body { overflow-y: auto; padding: 4px 14px calc(env(safe-area-inset-bottom) + 16px); }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 0 18px; }
+.sheet-header h2 { margin: 0; font-size: 1.25rem; font-weight: 650; }
+.sheet-body { overflow-y: auto; padding: 0 18px calc(env(safe-area-inset-bottom) + 18px); }
 @media (min-width: 700px) {
-  .sheet { left: auto; width: 420px; right: 12px; bottom: 12px; border-radius: 18px; }
+  .sheet { left: auto; width: 420px; right: 12px; bottom: 12px; border-radius: 16px; }
 }
 
-.field-label { display: block; margin: 14px 0 6px; font-weight: 700; color: var(--muted); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.field-label { display: block; margin: 18px 0 8px; font-size: 0.9rem; font-weight: 600; color: var(--ink-2); }
 input, textarea {
   width: 100%; min-height: var(--tap);
-  padding: 10px 12px;
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--bg);
+  padding: 12px 14px;
+  border: 1.5px solid var(--line); border-radius: var(--radius);
+  background: var(--surface);
 }
-input:focus, textarea:focus, select:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
-.hint { color: var(--muted); font-size: 0.9rem; margin: 6px 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+input:focus, textarea:focus { outline: none; border-color: var(--ink); }
+.hint { color: var(--ink-2); font-size: 0.9rem; margin: 0 0 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .actions .btn { flex: 1; }
 
-.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-.type-btn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-height: 64px; padding: 6px 4px;
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--panel-2); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+.meta {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 14px;
+  margin: 16px 0 0; font-size: 0.85rem; color: var(--ink-2);
 }
-.type-btn.on { border-color: var(--pin-color); box-shadow: inset 0 0 0 2px var(--pin-color); background: #000; }
-.type-icon { font-size: 1.5rem; }
+.meta dt { font-weight: 600; }
+.meta dd { margin: 0; }
 
-/* ---------- wind picker ---------- */
+/* Choice buttons (pin type, wind, base map): grey until selected, then ink. */
+.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.type-btn, .wind-picker button, .segmented button {
+  border: 0; border-radius: var(--radius);
+  background: var(--fill); font-weight: 600;
+}
+.type-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 68px; padding: 8px 4px; font-size: 0.8rem;
+}
+.type-btn.on, .wind-picker button.on, .segmented button.on { background: var(--ink); color: #fff; }
+
 .wind-picker {
   display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px);
   gap: 6px; justify-content: center;
 }
-.wind-picker button {
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--panel-2); font-weight: 700; cursor: pointer;
-}
-.wind-picker button.on { background: #16a34a; border-color: #4ade80; color: #fff; }
-.wind-center { display: grid; place-items: center; text-align: center; font-size: 0.75rem; color: var(--muted); line-height: 1.1; }
-
-/* ---------- toast ---------- */
-.toast {
-  position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 130px);
-  padding: 12px 14px; border-radius: var(--radius);
-  background: #000; border: 2px solid var(--accent);
-  font-weight: 600; text-align: center;
-  z-index: 20;
-}
+.wind-center { display: grid; place-items: center; text-align: center; font-size: 0.75rem; color: var(--ink-2); line-height: 1.1; }
 
 /* ---------- layers sheet ---------- */
 .segmented { display: flex; gap: 6px; }
-.segmented button {
-  flex: 1; min-height: var(--tap);
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--panel-2); font-weight: 700; cursor: pointer;
-}
-.segmented button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.segmented button { flex: 1; min-height: var(--tap); }
 
 .toggle-row {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  margin-bottom: 8px; padding: 12px 14px; text-align: left;
-  border: 2px solid #4a5a48; border-radius: var(--radius);
-  background: var(--panel-2); cursor: pointer;
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  padding: 14px 0; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); background: none;
 }
-.toggle-row.on { border-color: var(--accent); }
-.toggle-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-.toggle-label { font-weight: 700; font-size: 1.05rem; }
-.toggle-desc { color: var(--muted); font-size: 0.85rem; line-height: 1.3; }
-/* A big, obvious on/off switch drawn with CSS. */
+.toggle-row:last-child { border-bottom: 0; }
+.toggle-text { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.toggle-label { font-weight: 600; }
+.toggle-desc { color: var(--ink-2); font-size: 0.85rem; line-height: 1.35; }
 .switch {
-  flex: 0 0 auto; position: relative; width: 58px; height: 34px;
-  border-radius: 17px; background: #4a5a48; transition: background 0.15s;
+  flex: 0 0 auto; position: relative; width: 52px; height: 32px;
+  border-radius: 16px; background: var(--line); transition: background 0.15s;
 }
 .switch::after {
-  content: ''; position: absolute; top: 4px; left: 4px;
+  content: ''; position: absolute; top: 3px; left: 3px;
   width: 26px; height: 26px; border-radius: 50%; background: #fff;
-  transition: transform 0.15s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s;
 }
-.toggle-row.on .switch { background: var(--accent); }
-.toggle-row.on .switch::after { transform: translateX(24px); }
+.toggle-row.on .switch { background: var(--ink); }
+.toggle-row.on .switch::after { transform: translateX(20px); }
 
+/* ---------- toast ---------- */
+.toast {
+  position: absolute; z-index: 20;
+  left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 84px);
+  padding: 12px 16px; border-radius: var(--radius);
+  background: var(--ink); color: #fff; font-weight: 500;
+}

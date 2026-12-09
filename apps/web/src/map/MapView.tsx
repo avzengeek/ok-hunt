@@ -20,6 +20,7 @@ import {
 // so we import the worker's final URL (?url) and tell MapLibre where it is.
 // Without this the map never finishes loading.
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { pinIconSvg } from '../pinIcons';
 import type * as GeoJSON from 'geojson';
 import {
   OVERLAY_SOURCES,
@@ -50,10 +51,6 @@ interface Props {
 setWorkerUrl(maplibreWorkerUrl);
 
 const DEFAULT_CENTER: Position = [-97.5, 35.5];
-
-// The teardrop is a 40px square rotated 45°, so its tip pokes ~8px below the
-// element's box. Shift the marker up by that much so the tip marks the spot.
-const TIP_OFFSET: [number, number] = [0, 8];
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -90,7 +87,7 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
     version: 8,
     sources,
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#1b1f1b' } },
+      { id: 'background', type: 'background', paint: { 'background-color': '#e7ebe8' } },
       ...TILE_SOURCES.map((s) => ({
         id: s.id,
         type: 'raster' as const,
@@ -105,15 +102,15 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
         minzoom: o.minzoom,
         layout: { visibility: overlayIds.includes(o.id) ? ('visible' as const) : ('none' as const) },
       })),
-      // Property boundary: faint fill + bright blaze-orange outline that reads
-      // well over both green imagery and pale topo maps.
-      { id: 'boundary-fill', type: 'fill', source: 'boundary', paint: { 'fill-color': '#ff7a1a', 'fill-opacity': 0.08 } },
-      { id: 'boundary-casing', type: 'line', source: 'boundary', paint: { 'line-color': '#000', 'line-width': 6, 'line-opacity': 0.5 } },
-      { id: 'boundary-line', type: 'line', source: 'boundary', paint: { 'line-color': '#ff7a1a', 'line-width': 3 } },
-      // Boundary being drawn.
-      { id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#ffd400', 'fill-opacity': 0.15 } },
-      { id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', '$type', 'Point'], paint: { 'line-color': '#ffd400', 'line-width': 3, 'line-dasharray': [2, 1] } },
-      { id: 'draft-points', type: 'circle', source: 'draft', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 7, 'circle-color': '#ffd400', 'circle-stroke-color': '#000', 'circle-stroke-width': 2 } },
+      // Property boundary: a single blaze-orange line (hunter orange is the
+      // app's only accent color) with a thin dark casing so it reads over both
+      // green imagery and pale topo maps. No fill: keep the imagery clear.
+      { id: 'boundary-casing', type: 'line', source: 'boundary', paint: { 'line-color': '#1f2a24', 'line-width': 5, 'line-opacity': 0.45 } },
+      { id: 'boundary-line', type: 'line', source: 'boundary', paint: { 'line-color': '#ff6a13', 'line-width': 2.5 } },
+      // Boundary being drawn: white dashes and white corner dots.
+      { id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.12 } },
+      { id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', '$type', 'Point'], paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+      { id: 'draft-points', type: 'circle', source: 'draft', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2a24', 'circle-stroke-width': 2 } },
     ],
   };
 }
@@ -169,7 +166,7 @@ export function MapView(props: Props) {
     map.on('click', (e) => propsRef.current.onMapClick([e.lngLat.lng, e.lngLat.lat]));
     map.on('load', () => {
       // The credits box starts open on wide screens and would cover the map;
-      // start it collapsed. Tapping the ⓘ button opens it.
+      // start it collapsed. Tapping the info button opens it.
       const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
       attrib?.classList.remove('maplibregl-compact-show');
       attrib?.removeAttribute('open');
@@ -217,7 +214,7 @@ export function MapView(props: Props) {
   }, [props.draft, loaded]);
 
   // 2d. Pins as HTML markers. HTML (instead of a map symbol layer) makes it
-  // easy to use emoji icons and big tap targets. Fine for hundreds of pins.
+  // easy to use SVG icons and big tap targets. Fine for hundreds of pins.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -230,17 +227,18 @@ export function MapView(props: Props) {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'pin-marker' + (pin.id === props.selectedPinId ? ' selected' : '');
-      el.style.setProperty('--pin-color', info.color);
       el.setAttribute('aria-label', `${info.label}: ${pin.name}`);
-      // The icon sits in a rotated "teardrop"; the inner span rotates it back upright.
-      el.innerHTML = `<span class="pin-icon"><span>${info.icon}</span></span><span class="pin-label"></span>`;
+      // pinIconSvg is our own static SVG markup, so innerHTML is safe here.
+      el.innerHTML = `<span class="pin-dot">${pinIconSvg(pin.type)}</span><span class="pin-label"></span>`;
       // textContent (not innerHTML) for user-typed names: no HTML injection.
       el.querySelector('.pin-label')!.textContent = pin.name;
       el.addEventListener('click', (e) => {
         e.stopPropagation(); // don't also count as a map click
         propsRef.current.onPinClick(pin);
       });
-      const marker = new Marker({ element: el, anchor: 'bottom', offset: TIP_OFFSET }).setLngLat(pin.geom.coordinates).addTo(map);
+      // The marker is a circle centered exactly on the spot (the label hangs
+      // below it with position:absolute, so it doesn't shift the center).
+      const marker = new Marker({ element: el, anchor: 'center' }).setLngLat(pin.geom.coordinates).addTo(map);
       markers.set(pin.id, marker);
     }
   }, [props.pins, props.selectedPinId]);

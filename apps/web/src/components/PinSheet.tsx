@@ -8,6 +8,7 @@ import {
   type PinTypeKey,
 } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
+import { PinIcon } from '../pinIcons';
 import { WindPicker } from './WindPicker';
 
 export interface PinDraft {
@@ -54,11 +55,10 @@ export function PinSheet({ draft, saving, onSave, onDelete, onMove, onClose }: P
               key={t.key}
               type="button"
               className={'type-btn' + (d.type === t.key ? ' on' : '')}
-              style={{ ['--pin-color' as string]: t.color }}
               aria-pressed={d.type === t.key}
               onClick={() => set(nameTouched ? { type: t.key } : { type: t.key, name: t.label })}
             >
-              <span className="type-icon">{t.icon}</span>
+              <PinIcon type={t.key} size={22} strokeWidth={1.75} />
               <span>{t.label}</span>
             </button>
           ))}
@@ -89,11 +89,22 @@ export function PinSheet({ draft, saving, onSave, onDelete, onMove, onClose }: P
         <label className="field-label" htmlFor="pin-notes">Notes</label>
         <textarea id="pin-notes" rows={3} value={d.notes} maxLength={5000} onChange={(e) => set({ notes: e.target.value })} />
 
-        <p className="hint">
-          {d.coordinates[1].toFixed(5)}, {d.coordinates[0].toFixed(5)}
-          {d.createdByName && <> · added by {d.createdByName}</>}
-          {d.updatedAt && <> · updated {new Date(d.updatedAt).toLocaleString()}</>}
-        </p>
+        <dl className="meta">
+          <dt>Location</dt>
+          <dd>{d.coordinates[1].toFixed(5)}, {d.coordinates[0].toFixed(5)}</dd>
+          {d.createdByName && (
+            <>
+              <dt>Added by</dt>
+              <dd>{d.createdByName}</dd>
+            </>
+          )}
+          {d.updatedAt && (
+            <>
+              <dt>Updated</dt>
+              <dd>{new Date(d.updatedAt).toLocaleString()}</dd>
+            </>
+          )}
+        </dl>
 
         <div className="actions">
           <button type="submit" className="btn primary" disabled={saving}>
