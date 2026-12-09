@@ -37,9 +37,12 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
 1. ✅ **Map + pins:** monorepo, Docker Compose, full schema, USGS satellite/topo
    layers, tile cache, properties with boundaries, pins with types/notes/wind
    directions.
-2. **Accounts + hunt logs:** login (argon2 + session cookie, admin-created
+2. ✅ **Accounts + hunt logs:** login (session cookie, admin-created
    accounts), hunt logs with waterfowl fields, weather auto-fill, photos on
-   pins/logs.
+   pins/logs. Changes from the plan: passwords use **scrypt** (built into
+   Node) instead of argon2, which needs a compiled add-on; both are
+   purpose-built password hashes. Harvests are a list inside the hunt log
+   instead of their own table, so a log syncs as one record.
 3. **Duck predictor v1:** scheduled forecast worker, cold front detection,
    rules-based scoring with a documented config, time windows, plain-English
    reasons, wind-based blind suggestions, forecast list + "today" card.

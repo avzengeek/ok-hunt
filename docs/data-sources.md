@@ -30,7 +30,7 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
   servers as you browse, and it is **excluded** from the server cache and from
   offline downloads.
 
-## Overlays (switch on/off under 🗺️ Layers)
+## Overlays (switch on/off under Map layers)
 
 ### Property lines: Oklahoma statewide parcels (OKMAPS)
 - **Who:** Oklahoma Office of Geographic Information (OGI). Parcel shapes come
@@ -64,11 +64,23 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 - **Google Maps and Esri World Imagery:** their terms forbid caching or using
   their tiles in a third-party app like this one.
 
+## Weather (Milestone 2)
+
+### Open-Meteo
+- **Used for:** the hunt log's "Fill from weather" button (Milestone 3 adds
+  forecasts). Recent and upcoming dates use `api.open-meteo.com`; dates more
+  than 60 days back use the historical `archive-api.open-meteo.com`.
+- **Terms:** free for non-commercial use, no API key or account. The limit is
+  10,000 calls a day; we fetch one day of hourly data per lookup and keep it in
+  memory, so a season of logging uses a few hundred at most.
+- **License:** data is CC BY 4.0. **Credit:** "Weather data by Open-Meteo.com",
+  shown under the weather fields after a lookup.
+- Only the coordinates and date are sent: no names or account details.
+
 ## Coming in later milestones
 
 | Source | Used for | Terms |
 |---|---|---|
-| **Open-Meteo** | forecasts and hunt log weather | Free for non-commercial use, no API key. Data CC-BY 4.0: credit "Weather data by Open-Meteo.com". About 10,000 calls/day limit; our scheduled worker makes a few dozen. |
 | **National Weather Service API** (optional backup) | forecasts | Public domain. Requires a descriptive `User-Agent` header. US only. |
 | **suncalc** (library) | sunrise/sunset, moon phase | BSD-2-Clause. Calculated locally, no API. |
 | **eBird API** (optional, will ask first) | recent waterfowl sightings | Needs a free API key and has its own terms of use. Not added without your OK. |

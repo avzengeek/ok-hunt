@@ -31,6 +31,18 @@ already follow these rules, so it won't need a rewrite.
    number it has seen (N) and asks "send me every row with `server_seq > N`",
    deleted ones included. That's the entire download side of sync.
 
+## Records that are really several things
+
+- **A hunt log** includes its harvests (a JSON list in the same row) and its
+  waterfowl details (a separate table, so the predictor can do statistics on
+  real columns). The API treats all of it as one document: one `PUT`, saved in
+  one transaction, and the details are only written if the log itself wins
+  last-write-wins.
+- **A photo** is a small record (which pin or log, caption, time) plus an image
+  file. The record syncs like everything else; the file uploads separately
+  (`PUT /api/photos/<id>/file`), so a photo taken with no signal can show up
+  for everyone when the phone reconnects.
+
 ## Milestone 4 plan
 
 - The phone keeps a copy of the data in IndexedDB, plus an **outbox** of saves

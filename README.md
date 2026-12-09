@@ -141,6 +141,10 @@ curl http://127.0.0.1:8080/api/health
 
 Both containers restart automatically after a reboot (`restart: unless-stopped`).
 
+**First run:** the first person to open the app creates the admin account
+(username, name, password). Do this right after starting it, before you share
+the address. Then add the other hunters from **Menu > Hunters**.
+
 ### 4. Publish it to your tailnet with HTTPS (Tailscale Serve)
 
 Phones need **https** for GPS, and in Milestone 4 for installing the app and
@@ -181,14 +185,21 @@ Database migrations run automatically when the app starts.
 | Stop everything | `docker compose down` (data is kept in Docker volumes) |
 | Open a database shell | `docker compose exec db psql -U okhunt okhunt` |
 | See tile cache size | `docker compose exec app du -sh /data/tiles` |
+| See photo storage size | `docker compose exec app du -sh /data/photos` |
+| Reset a forgotten password (even the admin's) | `docker compose exec app node --import tsx src/resetPassword.ts <username>` |
 
 > ⚠️ `docker compose down -v` **deletes your data** (the `-v` removes the
 > volumes). Backups arrive in Milestone 7.
 
 ---
 
-## Using it (Milestone 1)
+## Using it
 
+- **Sign in:** everyone has their own account. The admin adds hunters under
+  **Menu > Hunters** (username + starting password; tell them in person) and
+  can reset passwords or disable an account there. Anyone can change their
+  own password under **Menu > Change password**, which also signs out their
+  other devices. You stay signed in for 90 days of use.
 - **Create a property:** on first launch you're asked for a name.
 - **Draw its boundary:** property menu (top left), then **Edit property**, then
   **Draw boundary**. Tap each corner, then **Finish**. Acreage is calculated
@@ -203,7 +214,22 @@ Database migrations run automatically when the app starts.
   Topo 2, and switch on **Property lines** (Oklahoma tax parcels with owner
   names; zoom in to see them; needs a connection) and **Section lines** (survey
   sections and township/range). An orange dot on the button means an overlay
-  is on. Your choices are remembered.
+  is on. Your choices are remembered. **Appearance** (Auto, Light, Dark) is
+  in the same sheet.
+- **Log a hunt:** tap the pin you hunted, then **Log a hunt**, or use **Menu >
+  Hunt logs > New hunt log**. Fill in times, who hunted, and what you were
+  after. **Fill from weather** looks up wind, temperature, pressure, clouds and
+  rain for that spot and start time (from Open-Meteo); you can change any of
+  it. Choosing **Ducks / geese** adds the duck questions (ducks seen and shot,
+  species, how much they flew at first light, mid-morning and afternoon,
+  whether they worked the decoys, ice on the water, your spread). These feed
+  the duck forecast's personal tuning in Milestone 6, so the more you log, the
+  better it gets. Add a **Harvest** row per species taken.
+- **Photos:** add them to a pin (trail cams, a blind's view) or to a hunt log.
+  The phone shrinks each photo to about half a megabyte before uploading.
+  Tap a photo to see it full screen or delete it.
+- A pin shows its last five hunts. **Menu > Hunt logs** lists every hunt on
+  the property, newest first.
 
 ## Map and data sources
 
