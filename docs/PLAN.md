@@ -43,7 +43,7 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
    Node) instead of argon2, which needs a compiled add-on; both are
    purpose-built password hashes. Harvests are a list inside the hunt log
    instead of their own table, so a log syncs as one record.
-3. **Duck predictor v1:** scheduled forecast worker, cold front detection,
+3. ✅ **Duck predictor v1:** scheduled forecast worker, cold front detection,
    rules-based scoring with a documented config, time windows, plain-English
    reasons, wind-based blind suggestions, forecast list + "today" card.
 4. **PWA + offline:** installable, offline tile download per property, local

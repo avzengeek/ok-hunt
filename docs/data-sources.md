@@ -67,12 +67,14 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 ## Weather (Milestone 2)
 
 ### Open-Meteo
-- **Used for:** the hunt log's "Fill from weather" button (Milestone 3 adds
-  forecasts). Recent and upcoming dates use `api.open-meteo.com`; dates more
+- **Used for:** the hunt log's "Fill from weather" button and the duck
+  forecast. Recent and upcoming dates use `api.open-meteo.com`; dates more
   than 60 days back use the historical `archive-api.open-meteo.com`.
 - **Terms:** free for non-commercial use, no API key or account. The limit is
-  10,000 calls a day; we fetch one day of hourly data per lookup and keep it in
-  memory, so a season of logging uses a few hundred at most.
+  10,000 calls a day. The forecast worker makes 2 calls per property every 3
+  hours (the property, then all freeze check-in spots in one call): 16 a day
+  per property. Weather lookups for logs fetch one day of hourly data and keep
+  it in memory, so a season of logging uses a few hundred at most.
 - **License:** data is CC BY 4.0. **Credit:** "Weather data by Open-Meteo.com",
   shown under the weather fields after a lookup.
 - Only the coordinates and date are sent: no names or account details.
@@ -82,10 +84,11 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 | Source | Used for | Terms |
 |---|---|---|
 | **National Weather Service API** (optional backup) | forecasts | Public domain. Requires a descriptive `User-Agent` header. US only. |
-| **suncalc** (library) | sunrise/sunset, moon phase | BSD-2-Clause. Calculated locally, no API. |
 | **eBird API** (optional, will ask first) | recent waterfowl sightings | Needs a free API key and has its own terms of use. Not added without your OK. |
 
 ## Software libraries
+suncalc (BSD-2-Clause) calculates sunrise, sunset and moon phase on the
+server itself, with no API.
 MapLibre GL JS (BSD-3-Clause), React (MIT), Fastify (MIT), postgres.js
 (Unlicense), Zod (MIT), PostGIS (GPL-2.0, runs as a separate database server,
 so it does not affect this app's code).

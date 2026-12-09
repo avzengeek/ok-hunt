@@ -186,6 +186,7 @@ Database migrations run automatically when the app starts.
 | Open a database shell | `docker compose exec db psql -U okhunt okhunt` |
 | See tile cache size | `docker compose exec app du -sh /data/tiles` |
 | See photo storage size | `docker compose exec app du -sh /data/photos` |
+| Force a duck forecast update for every property | `docker compose restart app` (the worker runs 10 seconds after start) |
 | Reset a forgotten password (even the admin's) | `docker compose exec app node --import tsx src/resetPassword.ts <username>` |
 
 > ⚠️ `docker compose down -v` **deletes your data** (the `-v` removes the
@@ -228,8 +229,47 @@ Database migrations run automatically when the app starts.
 - **Photos:** add them to a pin (trail cams, a blind's view) or to a hunt log.
   The phone shrinks each photo to about half a megabyte before uploading.
   Tap a photo to see it full screen or delete it.
+- **Duck forecast:** the card under the top bar shows today's score (1 to 10:
+  Poor, Fair, Good, Great). Tap it, or **Menu > Duck forecast**, for 7 days.
+  Tap a day to see **why** (each reason with its points), how the morning
+  flight, midday and evening flight rate, estimated shooting hours, and which
+  of your blinds suit that morning's wind (set each blind's **good wind
+  directions** for this). The server downloads fresh weather every 3 hours;
+  **Refresh** does it now. A property needs a boundary first, because the
+  forecast is for its center. Which places up north are checked for a hard
+  freeze is set per property under **Edit property**.
 - A pin shows its last five hunts. **Menu > Hunt logs** lists every hunt on
   the property, newest first.
+
+## Tuning the duck forecast
+
+Every weight and threshold is in
+[packages/shared/src/predictor/config.ts](packages/shared/src/predictor/config.ts),
+with a comment explaining each one. To change some on your server without
+touching code:
+
+1. Create `predictor.json` next to `docker-compose.yml` with only what you
+   want to change, for example:
+
+   ```json
+   { "coldFront": { "points": 3 }, "fullMoon": { "enabled": true } }
+   ```
+
+2. In `docker-compose.yml`, uncomment the `PREDICTOR_CONFIG` line and the
+   `predictor.json` volume line.
+3. Restart the app:
+
+   ```bash
+   docker compose up -d
+   ```
+
+Changes apply from the next forecast update. Misspelled settings, or values
+of the wrong kind, are ignored and keep the default, so a typo can't break
+the forecast. Every saved forecast records a fingerprint of the settings that
+made it.
+
+While developing, `FORECAST_WORKER=off` stops the automatic 3-hourly weather
+downloads.
 
 ## Map and data sources
 

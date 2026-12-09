@@ -34,11 +34,15 @@ services:
     environment:
       DATABASE_URL: postgres://okhunt:${POSTGRES_PASSWORD}@db:5432/okhunt
       TILE_USER_AGENT: ${TILE_USER_AGENT:-ok-hunt self-hosted map (private use)}
+      # Duck forecast tuning (optional): uncomment this AND the volume line
+      # below, and create predictor.json next to this file. See README.
+      # PREDICTOR_CONFIG: /config/predictor.json
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:3000"
     volumes:
       - tile-cache:/data/tiles
       - photos:/data/photos
+      # - ./predictor.json:/config/predictor.json:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
