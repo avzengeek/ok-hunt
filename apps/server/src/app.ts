@@ -78,7 +78,15 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.
   if (opts.webDistDir && fs.existsSync(opts.webDistDir)) {
-    await app.register(fastifyStatic, { root: opts.webDistDir });
+    await app.register(fastifyStatic, {
+      root: opts.webDistDir,
+      // Files in /assets/ have a content hash in their name, so they never
+      // change: let browsers keep them for a year. Everything else (the page,
+      // sw.js, the manifest) must be re-checked so updates reach phones.
+      setHeaders(res, filePath) {
+        res.header('Cache-Control', /[\\/]assets[\\/]/.test(filePath) ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
     // Any unknown non-API URL gets index.html (the React app handles routing).
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
