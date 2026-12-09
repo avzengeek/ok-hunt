@@ -1,0 +1,120 @@
+// Create / edit a pin.
+import { useState } from 'react';
+import {
+  PIN_TYPES,
+  WIND_AWARE_PIN_TYPES,
+  pinTypeInfo,
+  type CompassPoint,
+  type PinTypeKey,
+} from '@ok-hunt/shared';
+import { Sheet } from './Sheet';
+import { WindPicker } from './WindPicker';
+
+export interface PinDraft {
+  id: string;
+  isNew: boolean;
+  type: PinTypeKey;
+  name: string;
+  notes: string;
+  good_winds: CompassPoint[];
+  coordinates: [number, number];
+  createdByName?: string | null;
+  updatedAt?: string;
+}
+
+interface Props {
+  draft: PinDraft;
+  saving: boolean;
+  onSave: (draft: PinDraft) => void;
+  onDelete: () => void;
+  onMove: () => void;
+  onClose: () => void;
+}
+
+export function PinSheet({ draft, saving, onSave, onDelete, onMove, onClose }: Props) {
+  const [d, setD] = useState(draft);
+  // While the name is still the automatic one, changing the type renames it.
+  const [nameTouched, setNameTouched] = useState(!draft.isNew);
+  const set = (patch: Partial<PinDraft>) => setD((prev) => ({ ...prev, ...patch }));
+
+  const showWinds = WIND_AWARE_PIN_TYPES.includes(d.type);
+
+  return (
+    <Sheet title={d.isNew ? 'New pin' : 'Edit pin'} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ ...d, name: d.name.trim() || pinTypeInfo(d.type).label });
+        }}
+      >
+        <label className="field-label">Type</label>
+        <div className="type-grid">
+          {PIN_TYPES.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className={'type-btn' + (d.type === t.key ? ' on' : '')}
+              style={{ ['--pin-color' as string]: t.color }}
+              aria-pressed={d.type === t.key}
+              onClick={() => set(nameTouched ? { type: t.key } : { type: t.key, name: t.label })}
+            >
+              <span className="type-icon">{t.icon}</span>
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+
+        <label className="field-label" htmlFor="pin-name">Name</label>
+        <input
+          id="pin-name"
+          value={d.name}
+          maxLength={120}
+          onChange={(e) => {
+            setNameTouched(true);
+            set({ name: e.target.value });
+          }}
+        />
+
+        {showWinds && (
+          <>
+            <label className="field-label">Good wind directions</label>
+            <p className="hint">
+              Tap every direction the wind can blow <b>from</b> and still hunt this spot.
+              {d.type === 'duck_blind' && ' Ducks land into the wind, so wind at your back or quartering is ideal.'}
+            </p>
+            <WindPicker value={d.good_winds} onChange={(good_winds) => set({ good_winds })} />
+          </>
+        )}
+
+        <label className="field-label" htmlFor="pin-notes">Notes</label>
+        <textarea id="pin-notes" rows={3} value={d.notes} maxLength={5000} onChange={(e) => set({ notes: e.target.value })} />
+
+        <p className="hint">
+          {d.coordinates[1].toFixed(5)}, {d.coordinates[0].toFixed(5)}
+          {d.createdByName && <> · added by {d.createdByName}</>}
+          {d.updatedAt && <> · updated {new Date(d.updatedAt).toLocaleString()}</>}
+        </p>
+
+        <div className="actions">
+          <button type="submit" className="btn primary" disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+          {!d.isNew && (
+            <>
+              <button type="button" className="btn" onClick={onMove}>Move</button>
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => {
+                  if (confirm(`Delete "${d.name}"?`)) onDelete();
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    </Sheet>
+  );
+}

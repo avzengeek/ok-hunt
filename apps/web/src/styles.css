@@ -1,0 +1,192 @@
+/* Outdoor-first styling:
+   - dark UI so the map stands out and it's easy on the eyes before dawn
+   - blaze orange for the main actions: high contrast in sunlight
+   - every tap target at least 48px tall (gloves, cold fingers)
+   - env(safe-area-inset-*) keeps buttons clear of the iPhone notch/home bar */
+
+:root {
+  --bg: #111611;
+  --panel: #1c231c;
+  --panel-2: #283228;
+  --text: #f4f6f2;
+  --muted: #b5c0b2;
+  --accent: #ff7a1a;
+  --accent-text: #1a0d00;
+  --danger: #ff4d4d;
+  --tap: 52px;
+  --radius: 12px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 17px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
+}
+
+* { box-sizing: border-box; }
+html, body, #root, .app { margin: 0; height: 100%; overflow: hidden; }
+.app { position: relative; }
+.map { position: absolute; inset: 0; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+/* ---------- buttons ---------- */
+.btn {
+  min-height: var(--tap);
+  padding: 0 18px;
+  border: 2px solid #4a5a48;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:disabled { opacity: 0.45; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+.btn.big { flex: 1; font-size: 1.2rem; }
+.icon-btn {
+  min-width: var(--tap); min-height: var(--tap);
+  border: 2px solid #4a5a48; border-radius: var(--radius);
+  background: var(--panel-2); font-size: 1.3rem; cursor: pointer;
+}
+
+/* ---------- top bar ---------- */
+.top-bar {
+  position: absolute; left: 0; right: 60px; top: 0;
+  display: flex; gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 10px) 10px 10px;
+  pointer-events: none; /* let map drags pass through the gaps */
+  z-index: 5;
+}
+.top-bar > * { pointer-events: auto; }
+select {
+  min-height: var(--tap); min-width: 0; flex: 1;
+  padding: 0 12px;
+  border: 2px solid #4a5a48; border-radius: var(--radius);
+  background: var(--panel); font-weight: 600;
+}
+.layer-select { flex: 0 0 120px; }
+
+/* MapLibre's own controls: make them bigger and push them below our bar. */
+.maplibregl-ctrl-top-right { top: calc(env(safe-area-inset-top) + 4px); }
+.maplibregl-ctrl-group button { width: 44px; height: 44px; }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 84px); }
+
+/* ---------- bottom bar ---------- */
+.bottom-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; flex-wrap: wrap; gap: 8px;
+  padding: 10px 10px calc(env(safe-area-inset-bottom) + 10px);
+  background: linear-gradient(to top, rgba(17, 22, 17, 0.95) 60%, rgba(17, 22, 17, 0));
+}
+.bottom-bar .btn { flex: 1; }
+/* Instructions for the current mode float at the top, out of the thumb zone. */
+.mode-hint {
+  position: fixed; z-index: 6; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 74px);
+  margin: 0; padding: 10px 14px; border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.8); text-align: center; font-weight: 600;
+}
+
+/* ---------- crosshair ---------- */
+.crosshair {
+  position: absolute; left: 50%; top: 50%;
+  width: 56px; height: 56px; margin: -28px 0 0 -28px;
+  pointer-events: none;
+  border: 3px solid var(--accent); border-radius: 50%;
+  box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
+}
+.crosshair::before, .crosshair::after {
+  content: ''; position: absolute; background: var(--accent); box-shadow: 0 0 0 1px #000;
+}
+.crosshair::before { left: 50%; top: -14px; bottom: -14px; width: 3px; margin-left: -1.5px; }
+.crosshair::after { top: 50%; left: -14px; right: -14px; height: 3px; margin-top: -1.5px; }
+
+/* ---------- pin markers ---------- */
+/* The marker element is just the teardrop; the label hangs below it with
+   position:absolute so it doesn't change the element's size. That way the
+   map anchors the teardrop's tip (not the label) on the exact spot. */
+.pin-marker {
+  position: relative;
+  display: block;
+  background: none; border: 0; padding: 0; cursor: pointer;
+}
+.pin-icon {
+  display: grid; place-items: center;
+  width: 40px; height: 40px;
+  font-size: 22px;
+  background: var(--panel); border: 3px solid var(--pin-color); border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+/* Counter-rotate the emoji so it stands upright inside the rotated teardrop. */
+.pin-icon > span { transform: rotate(45deg); line-height: 1; }
+.pin-label {
+  position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%);
+  max-width: 140px;
+  padding: 1px 6px; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.7); color: #fff;
+  font-size: 13px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pin-marker.selected .pin-icon { border-width: 4px; box-shadow: 0 0 0 4px var(--accent); }
+
+/* ---------- bottom sheet ---------- */
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: 85%;
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
+  z-index: 10; /* above MapLibre's own buttons */
+  animation: slide-up 0.18s ease-out;
+}
+@keyframes slide-up { from { transform: translateY(40px); opacity: 0; } }
+.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 4px; }
+.sheet-header h2 { margin: 0; font-size: 1.25rem; }
+.sheet-body { overflow-y: auto; padding: 4px 14px calc(env(safe-area-inset-bottom) + 16px); }
+@media (min-width: 700px) {
+  .sheet { left: auto; width: 420px; right: 12px; bottom: 12px; border-radius: 18px; }
+}
+
+.field-label { display: block; margin: 14px 0 6px; font-weight: 700; color: var(--muted); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em; }
+input, textarea {
+  width: 100%; min-height: var(--tap);
+  padding: 10px 12px;
+  border: 2px solid #4a5a48; border-radius: var(--radius);
+  background: var(--bg);
+}
+input:focus, textarea:focus, select:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+.hint { color: var(--muted); font-size: 0.9rem; margin: 6px 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.actions .btn { flex: 1; }
+
+.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.type-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 64px; padding: 6px 4px;
+  border: 2px solid #4a5a48; border-radius: var(--radius);
+  background: var(--panel-2); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+}
+.type-btn.on { border-color: var(--pin-color); box-shadow: inset 0 0 0 2px var(--pin-color); background: #000; }
+.type-icon { font-size: 1.5rem; }
+
+/* ---------- wind picker ---------- */
+.wind-picker {
+  display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px);
+  gap: 6px; justify-content: center;
+}
+.wind-picker button {
+  border: 2px solid #4a5a48; border-radius: var(--radius);
+  background: var(--panel-2); font-weight: 700; cursor: pointer;
+}
+.wind-picker button.on { background: #16a34a; border-color: #4ade80; color: #fff; }
+.wind-center { display: grid; place-items: center; text-align: center; font-size: 0.75rem; color: var(--muted); line-height: 1.1; }
+
+/* ---------- toast ---------- */
+.toast {
+  position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 130px);
+  padding: 12px 14px; border-radius: var(--radius);
+  background: #000; border: 2px solid var(--accent);
+  font-weight: 600; text-align: center;
+  z-index: 20;
+}

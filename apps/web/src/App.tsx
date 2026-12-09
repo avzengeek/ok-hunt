@@ -1,0 +1,379 @@
+// The whole app screen: a full-screen map, a top bar (property + map layer),
+// a bottom action bar, and bottom sheets for editing.
+//
+// The app is always in one "mode" — browsing, placing a pin, moving a pin, or
+// drawing a boundary. Keeping that in ONE state value (instead of several
+// booleans) makes impossible combinations impossible.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Map as MapLibreMap, LngLatBoundsLike } from 'maplibre-gl';
+import {
+  TILE_SOURCES,
+  type Pin,
+  type Position,
+  type Property,
+  type PropertyInput,
+} from '@ok-hunt/shared';
+import { api } from './api';
+import { newId, nowIso } from './ids';
+import { MapView } from './map/MapView';
+import { PinSheet, type PinDraft } from './components/PinSheet';
+import { PropertySheet } from './components/PropertySheet';
+
+type Mode =
+  | { kind: 'browse' }
+  | { kind: 'place-pin' }
+  | { kind: 'move-pin'; draft: PinDraft }
+  | { kind: 'draw-boundary'; points: Position[] };
+
+// Small "remember my choice" helpers (localStorage survives app restarts).
+const remember = (key: string, value: string) => localStorage.setItem(`okhunt.${key}`, value);
+const recall = (key: string) => localStorage.getItem(`okhunt.${key}`);
+
+/** Bounding box [[west, south], [east, north]] of a list of positions. */
+function bounds(positions: Position[]): LngLatBoundsLike | null {
+  if (!positions.length) return null;
+  let [w, s] = positions[0];
+  let [e, n] = positions[0];
+  for (const [x, y] of positions) {
+    w = Math.min(w, x); e = Math.max(e, x);
+    s = Math.min(s, y); n = Math.max(n, y);
+  }
+  return [[w, s], [e, n]];
+}
+
+function propertyPositions(p: Property | undefined): Position[] {
+  if (!p?.boundary) return [];
+  const polys = p.boundary.type === 'Polygon' ? [p.boundary.coordinates] : p.boundary.coordinates;
+  return polys.flat(2) as unknown as Position[];
+}
+
+/** The fields the API expects when saving a property. */
+function propertyInput(p: Property, patch: Partial<PropertyInput> = {}): PropertyInput {
+  return { name: p.name, notes: p.notes, timezone: p.timezone, boundary: p.boundary, updated_at: nowIso(), ...patch };
+}
+
+export function App() {
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [baseLayerId, setBaseLayerId] = useState(recall('baseLayer') ?? TILE_SOURCES[0].id);
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [propertyId, setPropertyId] = useState<string | null>(recall('propertyId'));
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [mode, setMode] = useState<Mode>({ kind: 'browse' });
+  const [pinDraft, setPinDraft] = useState<PinDraft | null>(null);
+  const [propertySheet, setPropertySheet] = useState<'new' | 'edit' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const property = properties.find((p) => p.id === propertyId);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((t) => (t === msg ? null : t)), 4000);
+  }, []);
+
+  // ---- Loading data ----
+  useEffect(() => {
+    api
+      .listProperties()
+      .then((list) => {
+        setProperties(list);
+        if (!list.length) setPropertySheet('new'); // first run: create one
+        else if (!list.some((p) => p.id === recall('propertyId'))) setPropertyId(list[0].id);
+      })
+      .catch((err) => showToast(`Could not load properties: ${err.message}`));
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!propertyId) return setPins([]);
+    remember('propertyId', propertyId);
+    api.listPins(propertyId).then(setPins).catch((err) => showToast(`Could not load pins: ${err.message}`));
+  }, [propertyId, showToast]);
+
+  // ---- Fit the map to the selected property ----
+  const fitToProperty = useCallback(() => {
+    if (!map || !property) return;
+    const box = bounds(propertyPositions(property)) ?? bounds(pins.map((p) => p.geom.coordinates));
+    if (box) map.fitBounds(box, { padding: 60, maxZoom: 16, duration: 600 });
+  }, [map, property, pins]);
+
+  // Only re-fit when the PROPERTY changes, not every time a pin is added.
+  useEffect(fitToProperty, [map, propertyId, property?.boundary, pins.length > 0]);
+
+  // ---- Pins ----
+  function startNewPinAt(coordinates: Position) {
+    setMode({ kind: 'browse' });
+    setPinDraft({ id: newId(), isNew: true, type: 'stand', name: 'Stand', notes: '', good_winds: [], coordinates });
+  }
+
+  function openPin(pin: Pin) {
+    if (mode.kind !== 'browse') return;
+    setPinDraft({
+      id: pin.id,
+      isNew: false,
+      type: pin.type,
+      name: pin.name,
+      notes: pin.notes,
+      good_winds: pin.good_winds,
+      coordinates: pin.geom.coordinates,
+      createdByName: pin.created_by_name,
+      updatedAt: pin.updated_at,
+    });
+  }
+
+  async function savePin(d: PinDraft) {
+    if (!propertyId) return;
+    setSaving(true);
+    try {
+      const existing = pins.find((p) => p.id === d.id);
+      const { applied, record } = await api.savePin(d.id, {
+        property_id: propertyId,
+        type: d.type,
+        name: d.name,
+        notes: d.notes,
+        good_winds: d.good_winds,
+        geom: { type: 'Point', coordinates: d.coordinates },
+        attributes: existing?.attributes ?? {},
+        updated_at: nowIso(),
+      });
+      if (!applied) showToast('Someone changed this pin more recently — showing their version.');
+      setPins((list) => [...list.filter((p) => p.id !== record.id), record].filter((p) => !p.deleted_at));
+      setPinDraft(null);
+    } catch (err) {
+      showToast(`Save failed: ${(err as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deletePin(id: string) {
+    try {
+      await api.deletePin(id);
+      setPins((list) => list.filter((p) => p.id !== id));
+      setPinDraft(null);
+    } catch (err) {
+      showToast(`Delete failed: ${(err as Error).message}`);
+    }
+  }
+
+  function placeAtMyLocation() {
+    if (!navigator.geolocation) return showToast('This browser has no GPS access.');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => startNewPinAt([pos.coords.longitude, pos.coords.latitude]),
+      (err) => showToast(`Could not get your location: ${err.message} (GPS needs https:// or localhost)`),
+      // maximumAge: a fix from the last 15 s is fine (instant if the blue-dot
+      // tracker is already running), otherwise wait up to 20 s for a new one.
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 15_000 },
+    );
+  }
+
+  const mapCenter = (): Position => {
+    const c = map!.getCenter();
+    return [c.lng, c.lat];
+  };
+
+  // ---- Properties ----
+  async function saveProperty(fields: { name: string; notes: string }) {
+    setSaving(true);
+    try {
+      const id = property && propertySheet === 'edit' ? property.id : newId();
+      const input =
+        property && propertySheet === 'edit'
+          ? propertyInput(property, fields)
+          : { ...fields, timezone: 'America/Chicago', boundary: null, updated_at: nowIso() };
+      const { record } = await api.saveProperty(id, input);
+      setProperties((list) => [...list.filter((p) => p.id !== id), record].sort((a, b) => a.name.localeCompare(b.name)));
+      setPropertyId(id);
+      setPropertySheet(null);
+      if (!record.boundary) showToast('Tip: pick "✎ Edit…" in the property menu, then "Draw boundary".');
+    } catch (err) {
+      showToast(`Save failed: ${(err as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function finishBoundary(points: Position[]) {
+    if (!property) return;
+    setSaving(true);
+    try {
+      // A GeoJSON polygon ring must end where it starts.
+      const ring = [...points, points[0]];
+      const { record } = await api.saveProperty(property.id, propertyInput(property, { boundary: { type: 'Polygon', coordinates: [ring] } }));
+      setProperties((list) => list.map((p) => (p.id === record.id ? record : p)));
+      setMode({ kind: 'browse' });
+      showToast(`Boundary saved: ${record.acres?.toLocaleString()} acres.`);
+    } catch (err) {
+      showToast((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteProperty() {
+    if (!property) return;
+    try {
+      await api.deleteProperty(property.id);
+      const rest = properties.filter((p) => p.id !== property.id);
+      setProperties(rest);
+      setPropertyId(rest[0]?.id ?? null);
+      setPropertySheet(rest.length ? null : 'new');
+    } catch (err) {
+      showToast(`Delete failed: ${(err as Error).message}`);
+    }
+  }
+
+  // ---- Map clicks depend on the mode ----
+  function onMapClick(lngLat: Position) {
+    if (mode.kind === 'draw-boundary') setMode({ kind: 'draw-boundary', points: [...mode.points, lngLat] });
+  }
+
+  const draft = mode.kind === 'draw-boundary' ? mode.points : null;
+  // While moving a pin, hide it so the crosshair shows the new spot clearly.
+  const visiblePins = useMemo(
+    () => (mode.kind === 'move-pin' ? pins.filter((p) => p.id !== mode.draft.id) : pins),
+    [pins, mode],
+  );
+
+  return (
+    <div className="app">
+      <MapView
+        baseLayerId={baseLayerId}
+        boundary={property?.boundary ?? null}
+        pins={visiblePins}
+        draft={draft}
+        selectedPinId={pinDraft?.id ?? null}
+        onPinClick={openPin}
+        onMapClick={onMapClick}
+        onReady={setMap}
+      />
+
+      {/* ---- Top bar ---- */}
+      <div className="top-bar">
+        <select
+          aria-label="Property"
+          value={propertyId ?? ''}
+          onChange={(e) => {
+            // The two special options open sheets instead of switching property.
+            if (e.target.value === '__new') setPropertySheet('new');
+            else if (e.target.value === '__edit') setPropertySheet('edit');
+            else setPropertyId(e.target.value);
+          }}
+        >
+          {!properties.length && <option value="">No properties</option>}
+          {properties.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+          {property && <option value="__edit">✎ Edit {property.name} / boundary…</option>}
+          <option value="__new">＋ New property…</option>
+        </select>
+        <select
+          aria-label="Map layer"
+          className="layer-select"
+          value={baseLayerId}
+          onChange={(e) => {
+            setBaseLayerId(e.target.value);
+            remember('baseLayer', e.target.value);
+          }}
+        >
+          {TILE_SOURCES.map((s) => (
+            <option key={s.id} value={s.id}>{s.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* ---- Crosshair for placing / moving a pin ---- */}
+      {(mode.kind === 'place-pin' || mode.kind === 'move-pin') && <div className="crosshair" aria-hidden />}
+
+      {/* ---- Bottom bar: changes with the mode ---- */}
+      {!pinDraft && !propertySheet && (
+        <div className="bottom-bar">
+          {mode.kind === 'browse' && (
+            <>
+              <button type="button" className="btn" onClick={fitToProperty} disabled={!property}>
+                ⤢ Fit
+              </button>
+              <button type="button" className="btn primary big" disabled={!property} onClick={() => setMode({ kind: 'place-pin' })}>
+                ＋ Pin
+              </button>
+            </>
+          )}
+
+          {mode.kind === 'place-pin' && (
+            <>
+              <p className="mode-hint">Move the map so the crosshair is on the spot.</p>
+              <button type="button" className="btn" onClick={() => setMode({ kind: 'browse' })}>Cancel</button>
+              <button type="button" className="btn" onClick={placeAtMyLocation}>📍 My GPS</button>
+              <button type="button" className="btn primary" onClick={() => startNewPinAt(mapCenter())}>Place here</button>
+            </>
+          )}
+
+          {mode.kind === 'move-pin' && (
+            <>
+              <p className="mode-hint">Move the map to put “{mode.draft.name}” under the crosshair.</p>
+              <button type="button" className="btn" onClick={() => { setPinDraft(mode.draft); setMode({ kind: 'browse' }); }}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  const d = { ...mode.draft, coordinates: mapCenter() };
+                  setMode({ kind: 'browse' });
+                  void savePin(d);
+                }}
+              >
+                Set location
+              </button>
+            </>
+          )}
+
+          {mode.kind === 'draw-boundary' && (
+            <>
+              <p className="mode-hint">Tap the map at each corner of the property ({mode.points.length} so far).</p>
+              <button type="button" className="btn" onClick={() => setMode({ kind: 'browse' })}>Cancel</button>
+              <button type="button" className="btn" disabled={!mode.points.length} onClick={() => setMode({ kind: 'draw-boundary', points: mode.points.slice(0, -1) })}>
+                ↶ Undo
+              </button>
+              <button type="button" className="btn primary" disabled={mode.points.length < 3 || saving} onClick={() => finishBoundary(mode.points)}>
+                Finish
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ---- Sheets ---- */}
+      {pinDraft && (
+        <PinSheet
+          key={pinDraft.id}
+          draft={pinDraft}
+          saving={saving}
+          onSave={savePin}
+          onDelete={() => deletePin(pinDraft.id)}
+          onMove={() => {
+            map?.easeTo({ center: pinDraft.coordinates });
+            setMode({ kind: 'move-pin', draft: pinDraft });
+            setPinDraft(null);
+          }}
+          onClose={() => setPinDraft(null)}
+        />
+      )}
+      {propertySheet && (
+        <PropertySheet
+          key={propertySheet + (property?.id ?? '')}
+          property={propertySheet === 'edit' ? property ?? null : null}
+          saving={saving}
+          onSave={saveProperty}
+          onDrawBoundary={() => {
+            setPropertySheet(null);
+            setMode({ kind: 'draw-boundary', points: [] });
+          }}
+          onDelete={deleteProperty}
+          onClose={() => setPropertySheet(null)}
+        />
+      )}
+
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </div>
+  );
+}
