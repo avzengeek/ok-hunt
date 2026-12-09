@@ -1,0 +1,17 @@
+// All settings come from environment variables (Docker Compose sets them).
+// Defaults make `npm run dev` work on a laptop with a local database.
+import path from 'node:path';
+
+const repoRoot = path.resolve(import.meta.dirname, '../../..');
+
+export const config = {
+  port: Number(process.env.PORT ?? 3000),
+  host: process.env.HOST ?? '127.0.0.1',
+  databaseUrl: process.env.DATABASE_URL ?? 'postgres://okhunt:okhunt@127.0.0.1:5432/okhunt',
+  /** Where downloaded map tiles are cached on disk. */
+  tileCacheDir: process.env.TILE_CACHE_DIR ?? path.join(repoRoot, 'data/tiles'),
+  tileUserAgent: process.env.TILE_USER_AGENT ?? 'ok-hunt self-hosted map (private use)',
+  /** Built web app (apps/web/dist). If present, the server serves it too. */
+  webDistDir: process.env.WEB_DIST_DIR ?? path.join(repoRoot, 'apps/web/dist'),
+  migrationsDir: path.resolve(import.meta.dirname, '../migrations'),
+};

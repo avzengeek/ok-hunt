@@ -1,0 +1,63 @@
+// Builds the Fastify app. Kept separate from index.ts (which starts listening)
+// so tests can create an app and send it fake requests without a real port.
+import fs from 'node:fs';
+import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { ZodError } from 'zod';
+import type { Sql } from './db';
+import { HttpError } from './errors';
+import { propertyRoutes } from './routes/properties';
+import { pinRoutes } from './routes/pins';
+import { tileRoutes, type TileOptions } from './routes/tiles';
+
+export interface AppOptions {
+  sql: Sql;
+  tiles: TileOptions;
+  /** Folder with the built web app, served at "/" when it exists. */
+  webDistDir?: string;
+  logger?: boolean;
+}
+
+export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    // Boundaries can have many points; allow request bodies up to 5 MB.
+    bodyLimit: 5 * 1024 * 1024,
+  });
+
+  // Turn our errors into clean JSON responses instead of generic 500s.
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.status(400).send({ error: 'Invalid input', issues: err.issues });
+    }
+    if (err instanceof HttpError) {
+      return reply.status(err.statusCode).send({ error: err.message });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.status(status).send({ error: (err as Error).message });
+    req.log.error(err);
+    return reply.status(500).send({ error: 'Something went wrong on the server' });
+  });
+
+  app.get('/api/health', async () => {
+    await opts.sql`SELECT 1`;
+    return { ok: true, time: new Date().toISOString() };
+  });
+
+  await propertyRoutes(app, opts.sql);
+  await pinRoutes(app, opts.sql);
+  await tileRoutes(app, opts.tiles);
+
+  // In production the same server also serves the web app, so there's only
+  // one thing to run and one port to expose.
+  if (opts.webDistDir && fs.existsSync(opts.webDistDir)) {
+    await app.register(fastifyStatic, { root: opts.webDistDir });
+    // Any unknown non-API URL gets index.html (the React app handles routing).
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
+      return reply.status(404).send({ error: 'Not found' });
+    });
+  }
+
+  return app;
+}
