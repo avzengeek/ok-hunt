@@ -199,7 +199,10 @@ Database migrations run automatically when the app starts.
   the wind can blow *from* and still hunt that spot. The duck forecast uses them
   later to suggest blinds.
 - **Edit / move / delete a pin:** tap it.
-- **Switch maps:** the layer menu (top-right): Satellite, Topo, or Topo 2.
+- **Switch maps and overlays:** **🗺️ Layers** (top-right). Choose Satellite,
+  Topo or Topo 2, and switch on **Property lines** (Oklahoma tax parcels with
+  owner names, zoom in to see them, online only) and **Section lines** (PLSS
+  sections and township/range). Your choices are remembered.
 
 ---
 
@@ -209,5 +212,7 @@ Details and license terms are in [docs/data-sources.md](docs/data-sources.md).
 In short: satellite imagery and topo come from **USGS The National Map**
 (public domain US government data). "Topo 2" is **OpenTopoMap** (© OpenStreetMap
 contributors, CC-BY-SA), shown online only and never bulk-downloaded, per its
-usage policy. Google and Esri imagery are deliberately **not** used: their
+usage policy. The **Property lines** overlay is the State of Oklahoma's
+view-only parcel service (OKMAPS), shown live and never stored. **Section
+lines** come from the BLM (public domain). Google and Esri imagery are deliberately **not** used: their
 terms don't allow this kind of app.

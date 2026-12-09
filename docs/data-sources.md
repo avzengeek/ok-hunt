@@ -30,6 +30,36 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
   servers as you browse, and it is **excluded** from the server cache and from
   offline downloads.
 
+## Overlays (switch on/off under 🗺️ Layers)
+
+### Property lines: Oklahoma statewide parcels (OKMAPS)
+- **Who:** Oklahoma Office of Geographic Information (OGI). Parcel shapes come
+  from each County Assessor's tax roll, compiled by Property Records
+  Preservation, LLC. Layer `ogi_wms:current_statewide_parcels`, snapshot dated
+  2026-10-03.
+- **Terms (from the layer's metadata):** "distributed by OGI free to the public
+  at large for view only access", "for viewing only or through the OGC WMS web
+  service", "not available for download". It is "not intended or suitable for
+  settling boundary disputes" and comes with no warranty.
+- **How we use it:** only as a live view through their WMS service, exactly as
+  offered. Our server passes the images through **without saving them** (the
+  service doesn't send the CORS header browsers need, so the browser can't load
+  it directly). It is **online only**: never cached on the server and never
+  included in offline downloads. Shown only at zoom 13+, so we don't ask their
+  server for statewide images.
+- **Credit:** "Parcels: OKMAPS (OK OGI / Property Records Preservation), not a
+  survey", plus a not-a-survey warning in the Layers panel.
+- **Accuracy:** tax parcel lines are approximate, often off by tens of feet, and
+  only as current as each county's last submission. Confirm boundaries and
+  permission with the landowner.
+
+### Section lines: BLM Public Land Survey System (PLSS)
+- **Who:** Bureau of Land Management, CadNSDI national PLSS dataset
+  (`Cadastral/BLM_Natl_PLSS_CadNSDI` map service).
+- **License:** U.S. government data, public domain. Caching is fine, so the
+  server keeps these tiles on disk and Milestone 4 can include them offline.
+- **Credit:** "Section lines: BLM PLSS CadNSDI".
+
 ### Not used, on purpose
 - **Google Maps and Esri World Imagery:** their terms forbid caching or using
   their tiles in a third-party app like this one.
