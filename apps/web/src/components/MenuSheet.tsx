@@ -1,5 +1,5 @@
 // The main menu: things that aren't on the map.
-import { Bell, CalendarDays, ChevronRight, CloudSun, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
+import { Activity, Bell, CalendarDays, ChevronRight, CloudSun, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
 import type { SyncStatus } from '../offline/sync';
 import { syncText } from './SyncChip';
 import type { User } from '@ok-hunt/shared';
@@ -13,6 +13,7 @@ interface Props {
   onTracks: () => void;
   onAlerts: () => void;
   onUsers: () => void;
+  onHealth: () => void;
   onPassword: () => void;
   onSignOut: () => void;
   sync: SyncStatus;
@@ -20,7 +21,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, onAlerts, onUsers, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
+export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, onAlerts, onUsers, onHealth, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
   const Row = ({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) => (
     <button type="button" className="menu-row" onClick={onClick}>
       {icon}
@@ -38,6 +39,7 @@ export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, 
         <Row icon={<Footprints size={22} aria-hidden />} label="GPS tracks" onClick={onTracks} />
         <Row icon={<Bell size={22} aria-hidden />} label="Phone alerts" onClick={onAlerts} />
         {user.role === 'admin' && <Row icon={<Users size={22} aria-hidden />} label="Hunters" onClick={onUsers} />}
+        {user.role === 'admin' && <Row icon={<Activity size={22} aria-hidden />} label="Server health" onClick={onHealth} />}
         <Row
           icon={<RefreshCw size={22} aria-hidden className={sync.busy ? 'spin' : undefined} />}
           label={sync.busy ? 'Syncing…' : 'Sync now'}

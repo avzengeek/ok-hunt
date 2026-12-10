@@ -41,6 +41,7 @@ import { SyncChip } from './components/SyncChip';
 import { ScheduleSheet } from './components/StandSchedule';
 import { RecordingBar, TrackSheet, TracksSheet, trackTitle, useRecorder, type TrackDraft } from './components/Tracks';
 import { AlertsSheet } from './components/AlertsSheet';
+import { HealthSheet } from './components/HealthSheet';
 import { refreshSubscription } from './alerts';
 import { resumeRecording, startRecording, stopRecording } from './tracks/recorder';
 import { Footprints, Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
@@ -92,7 +93,8 @@ type Panel =
   | { kind: 'schedule' }
   | { kind: 'tracks' }
   | { kind: 'track'; draft: TrackDraft }
-  | { kind: 'alerts' };
+  | { kind: 'alerts' }
+  | { kind: 'health' };
 
 export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [map, setMap] = useState<MapLibreMap | null>(null);
@@ -153,6 +155,11 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
       const which = params.get('species') ?? 'duck';
       if ((FORECAST_SPECIES_KEYS as readonly string[]).includes(which)) setSpecies(which as ForecastSpecies);
       setPanel({ kind: 'forecast' });
+      history.replaceState(null, '', '/');
+    }
+    // Opened from a "server needs attention" notification (admins).
+    if (params.get('health')) {
+      setPanel({ kind: 'health' });
       history.replaceState(null, '', '/');
     }
   }, [showToast]);
@@ -716,6 +723,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           onSchedule={() => setPanel({ kind: 'schedule' })}
           onTracks={() => setPanel({ kind: 'tracks' })}
           onAlerts={() => setPanel({ kind: 'alerts' })}
+          onHealth={() => setPanel({ kind: 'health' })}
           onUsers={() => setPanel({ kind: 'users' })}
           onPassword={() => setPanel({ kind: 'password' })}
           onSignOut={signOut}
@@ -806,6 +814,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         />
       )}
       {panel?.kind === 'alerts' && <AlertsSheet onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
+      {panel?.kind === 'health' && <HealthSheet onClose={() => setPanel({ kind: 'menu' })} />}
       {panel?.kind === 'users' && <UsersSheet me={user} onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
       {panel?.kind === 'password' && (
         <PasswordSheet

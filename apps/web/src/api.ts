@@ -14,6 +14,7 @@ import type {
   Pin,
   PinInput,
   ForecastSpecies,
+  Health,
   Prediction,
   SyncChanges,
   Property,
@@ -120,5 +121,7 @@ export const api = {
   pushTopics: (endpoint: string) =>
     request<{ topics: ForecastSpecies[] | null }>('GET', `/api/push/subscription?endpoint=${encodeURIComponent(endpoint)}`),
   pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscription', { endpoint }),
+  /** Admins: backups, disk space, forecasts. */
+  adminHealth: () => request<Health>('GET', '/api/admin/health'),
   pushTest: () => request<{ sent: number; failed: number; removed: number }>('POST', '/api/push/test'),
 };
