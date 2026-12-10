@@ -1,5 +1,5 @@
 // The main menu: things that aren't on the map.
-import { Bell, Bird, CalendarDays, ChevronRight, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
+import { Bell, CalendarDays, ChevronRight, CloudSun, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
 import type { SyncStatus } from '../offline/sync';
 import { syncText } from './SyncChip';
 import type { User } from '@ok-hunt/shared';
@@ -32,7 +32,7 @@ export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, 
     <Sheet title="Menu" onClose={onClose}>
       <p className="hint">Signed in as {user.display_name}{user.role === 'admin' ? ' (admin)' : ''}.</p>
       <nav className="menu">
-        <Row icon={<Bird size={22} aria-hidden />} label="Duck forecast" onClick={onForecast} />
+        <Row icon={<CloudSun size={22} aria-hidden />} label="Forecasts: ducks, deer, fish" onClick={onForecast} />
         <Row icon={<NotebookPen size={22} aria-hidden />} label="Hunt logs" onClick={onHuntLogs} />
         <Row icon={<CalendarDays size={22} aria-hidden />} label="Stand schedule" onClick={onSchedule} />
         <Row icon={<Footprints size={22} aria-hidden />} label="GPS tracks" onClick={onTracks} />

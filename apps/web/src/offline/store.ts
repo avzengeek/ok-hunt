@@ -28,6 +28,7 @@ import {
   type Pin,
   type PinInput,
   type Position,
+  type ForecastSpecies,
   type Prediction,
   type Property,
   type PropertyInput,
@@ -338,26 +339,34 @@ export async function deletePhoto(id: string) {
   await write('photos', { id }, deleteEntry(`/api/photos/${id}`));
 }
 
-// ---- Duck forecast: online when possible, else the last one downloaded ----
+// ---- Forecasts: online when possible, else the last one downloaded ----
+// Saved per property and forecast ("<property id>:deer"). Duck forecasts
+// saved before deer and fish existed sit under the bare property id.
 
-async function cachePrediction(propertyId: string, prediction: Prediction | null) {
-  if (prediction) await (await db()).put('predictions', prediction, propertyId);
+const cacheKey = (propertyId: string, species: ForecastSpecies) => `${propertyId}:${species}`;
+
+async function cachePrediction(propertyId: string, species: ForecastSpecies, prediction: Prediction | null) {
+  if (prediction) await (await db()).put('predictions', prediction, cacheKey(propertyId, species));
   return prediction;
 }
 
 /** Returns the forecast and whether it came from the phone's cache. */
-export async function getPrediction(propertyId: string): Promise<{ prediction: Prediction | null; cached: boolean }> {
+export async function getPrediction(propertyId: string, species: ForecastSpecies): Promise<{ prediction: Prediction | null; cached: boolean }> {
   try {
-    const { prediction } = await api.getPrediction(propertyId);
-    return { prediction: await cachePrediction(propertyId, prediction), cached: false };
+    const { prediction } = await api.getPrediction(propertyId, species);
+    return { prediction: await cachePrediction(propertyId, species, prediction), cached: false };
   } catch (err) {
     if (!(err instanceof NetworkError)) throw err;
-    return { prediction: (await (await db()).get('predictions', propertyId)) ?? null, cached: true };
+    const d = await db();
+    const saved = (await d.get('predictions', cacheKey(propertyId, species))) ??
+      (species === 'duck' ? await d.get('predictions', propertyId) : undefined);
+    return { prediction: saved ?? null, cached: true };
   }
 }
 
-/** Download fresh weather and re-score. Needs signal. */
-export async function refreshPrediction(propertyId: string): Promise<Prediction | null> {
-  const { prediction } = await api.refreshPrediction(propertyId);
-  return cachePrediction(propertyId, prediction);
+/** Download fresh weather and re-score (all three; returns the one asked
+ *  for). Needs signal. */
+export async function refreshPrediction(propertyId: string, species: ForecastSpecies): Promise<Prediction | null> {
+  const { prediction } = await api.refreshPrediction(propertyId, species);
+  return cachePrediction(propertyId, species, prediction);
 }

@@ -10,6 +10,7 @@
 //
 // iPhone: only works for an app ADDED TO THE HOME SCREEN (iOS 16.4 or later),
 // not in a Safari tab. That's Apple's rule.
+import type { ForecastSpecies } from '@ok-hunt/shared';
 import { api } from './api';
 
 export type AlertSupport = 'ok' | 'needs-home-screen' | 'unsupported';
@@ -45,7 +46,8 @@ function keyBytes(base64url: string) {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
-export async function enableAlerts() {
+/** Turn alerts on for this phone, for the given forecasts. */
+export async function enableAlerts(topics: ForecastSpecies[]) {
   if ((await Notification.requestPermission()) !== 'granted') {
     throw new Error('Notifications are blocked for this app. Allow them in the phone’s Settings, then try again.');
   }
@@ -58,7 +60,21 @@ export async function enableAlerts() {
   } catch (err) {
     throw new Error(`This browser couldn’t sign up for alerts (${(err as Error).message}). Try the app installed on your phone’s home screen.`);
   }
-  await api.pushSubscribe(sub.toJSON());
+  await api.pushSubscribe(sub.toJSON(), topics);
+}
+
+/** Which forecasts this phone gets alerts for (null: alerts are off). */
+export async function alertTopics(): Promise<ForecastSpecies[] | null> {
+  const sub = await currentSubscription();
+  if (!sub) return null;
+  return (await api.pushTopics(sub.endpoint)).topics;
+}
+
+/** Change which forecasts alert this phone. */
+export async function setAlertTopics(topics: ForecastSpecies[]) {
+  const sub = await currentSubscription();
+  if (!sub) throw new Error('Alerts are off on this phone.');
+  await api.pushSubscribe(sub.toJSON(), topics);
 }
 
 export async function disableAlerts() {

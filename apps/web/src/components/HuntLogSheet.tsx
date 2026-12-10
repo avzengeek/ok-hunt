@@ -110,6 +110,11 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
   const [fetchingWeather, setFetchingWeather] = useState(false);
 
   const [waterfowl, setWaterfowl] = useState<WaterfowlDetails>(log?.waterfowl ?? NO_WATERFOWL);
+  // Deer and fishing counts (Milestone 7), as typed.
+  const [deerSeen, setDeerSeen] = useState(txt(log?.deer_seen ?? null, 0));
+  const [bucksSeen, setBucksSeen] = useState(txt(log?.bucks_seen ?? null, 0));
+  const [fishCaught, setFishCaught] = useState(txt(log?.fish_caught ?? null, 0));
+  const [waterF, setWaterF] = useState(txt(log?.water_temp_c ?? null, 0, cToF));
   const [harvests, setHarvests] = useState<Harvest[]>(log?.harvests ?? []);
   const [animalsSeen, setAnimalsSeen] = useState(log?.animals_seen ?? '');
   const [notes, setNotes] = useState(log?.notes ?? '');
@@ -127,6 +132,10 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
   };
   const setW = (patch: Partial<WaterfowlDetails>) => setWaterfowl((w) => ({ ...w, ...patch }));
   const isWaterfowl = species.includes('waterfowl');
+  const isDeer = species.includes('deer');
+  const isFishing = species.includes('fishing');
+  /** A count field's text -> whole number, or null when empty. */
+  const whole = (v: string) => (num(v) === null ? null : Math.max(0, Math.round(num(v)!)));
 
   async function fillWeather() {
     const pin = pins.find((p) => p.id === pinId);
@@ -176,6 +185,11 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
       notes,
       harvests: harvests.filter((h) => h.species.trim()),
       waterfowl: isWaterfowl ? waterfowl : null,
+      // Only kept for the kind of trip they belong to.
+      deer_seen: isDeer ? whole(deerSeen) : null,
+      bucks_seen: isDeer ? whole(bucksSeen) : null,
+      fish_caught: isFishing ? whole(fishCaught) : null,
+      water_temp_c: isFishing && num(waterF) !== null ? round(fToC(num(waterF)!), 1) : null,
       updated_at: nowIso(),
     };
     setSaving(true);
@@ -235,8 +249,8 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
           {pins.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
 
-        <label className="field-label">Hunting</label>
-        <Chips label="Hunting" options={HUNT_SPECIES} value={species} onChange={setSpecies} />
+        <label className="field-label">Hunting or fishing</label>
+        <Chips label="Hunting or fishing" options={HUNT_SPECIES} value={species} onChange={setSpecies} />
 
         <label className="field-label">Hunters</label>
         <Chips label="Hunters" options={hunterOptions} value={hunterIds} onChange={setHunterIds} />
@@ -305,6 +319,29 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
           </>
         )}
 
+        {/* ---------------- deer ---------------- */}
+        {isDeer && (
+          <>
+            <div className="section-head"><h3>Deer</h3></div>
+            <div className="field-grid">
+              <NumField id="log-deer" label="Deer seen" value={deerSeen} onChange={setDeerSeen} />
+              <NumField id="log-bucks" label="Bucks seen" value={bucksSeen} onChange={setBucksSeen} />
+            </div>
+          </>
+        )}
+
+        {/* ---------------- fishing ---------------- */}
+        {isFishing && (
+          <>
+            <div className="section-head"><h3>Fishing</h3></div>
+            <div className="field-grid">
+              <NumField id="log-fish" label="Fish caught" value={fishCaught} onChange={setFishCaught} />
+              <NumField id="log-water" label="Water temp, °F" value={waterF} onChange={setWaterF} />
+            </div>
+            <p className="hint">A water temperature from a thermometer helps check the forecast’s estimate.</p>
+          </>
+        )}
+
         {/* ---------------- harvest ---------------- */}
         <div className="section-head">
           <h3>Harvest</h3>
@@ -314,7 +351,8 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
         </div>
         {!harvests.length && <p className="hint">Nothing taken. Add a row for each species.</p>}
         <datalist id="harvest-species">
-          {[...DUCK_SPECIES.map((d) => d.label), 'Whitetail deer', 'Mule deer', 'Turkey', 'Dove', 'Quail', 'Hog', 'Coyote'].map((s) => (
+          {[...DUCK_SPECIES.map((d) => d.label), 'Whitetail deer', 'Mule deer', 'Turkey', 'Dove', 'Quail', 'Hog', 'Coyote',
+            'Largemouth bass', 'Crappie', 'Channel catfish', 'Bluegill'].map((s) => (
             <option key={s} value={s} />
           ))}
         </datalist>

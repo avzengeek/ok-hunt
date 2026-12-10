@@ -7,7 +7,13 @@ const speciesLabel = (key: string) => HUNT_SPECIES.find((s) => s.key === key)?.l
 export function logSummary(l: HuntLog) {
   const taken = l.harvests.reduce((n, h) => n + h.count, 0);
   const parts = [l.species.map(speciesLabel).join(', ') || 'Hunt'];
-  if (l.waterfowl?.ducks_seen != null) parts.push(`${l.waterfowl.ducks_seen} seen`);
+  if (l.waterfowl?.ducks_seen != null) parts.push(`${l.waterfowl.ducks_seen} ducks seen`);
+  // `!= null`: logs saved on the phone by older versions don't have these.
+  if (l.deer_seen != null) parts.push(`${l.deer_seen} deer seen${l.bucks_seen != null ? ` (${l.bucks_seen} bucks)` : ''}`);
+  if (l.fish_caught != null) {
+    parts.push(`${l.fish_caught} fish caught`);
+    if (!l.harvests.length) return parts.join(', ');
+  }
   parts.push(taken ? `${taken} taken` : 'none taken');
   return parts.join(', ');
 }

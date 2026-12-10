@@ -1,13 +1,17 @@
-// The duck forecast: 7 days, each with a score, the reasons, flight windows,
-// shooting hours and the blinds that suit the wind.
+// The forecasts: ducks, deer and fish, one tab each. 7 days, each with a
+// score, the reasons, the best times of day, and (ducks, deer) the blinds or
+// stands that suit the wind.
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { FACTOR_NAMES, type Prediction, type Property } from '@ok-hunt/shared';
+import { FACTOR_NAMES, FORECAST_SPECIES, type BlindPick, type ForecastSpecies, type Prediction, type Property } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
 import { ago, clock, dayName, todayIn } from './forecastText';
 
 interface Props {
   property: Property;
+  species: ForecastSpecies;
+  onSpecies: (s: ForecastSpecies) => void;
+  /** The forecast for `species`, or null while loading / none yet. */
   prediction: Prediction | null;
   /** True when offline and showing the last forecast saved on the phone. */
   cached?: boolean;
@@ -27,19 +31,46 @@ export function ScoreBadge({ score, label }: { score: number; label: string }) {
 }
 
 const signed = (n: number) => {
-  const r = Math.round(n * 10) / 10;
+  // 0.25-point factors (the moon) show as +0.25, not +0.3.
+  const r = Math.round(n * 100) / 100;
   return (r > 0 ? `+${r}` : `${r}`).replace('-', '−');
 };
 
-export function ForecastSheet({ property, prediction, cached, refreshing, onRefresh, onOpenPin, onClose }: Props) {
+/** Per-forecast wording. */
+const TEXT: Record<ForecastSpecies, { hours: string; finePrint: string }> = {
+  duck: {
+    hours: 'Shooting hours (estimate)',
+    finePrint: 'Shooting hours are estimated as 30 minutes before sunrise to sunset; confirm seasons, hours and limits with the Oklahoma Department of Wildlife Conservation.',
+  },
+  deer: {
+    hours: 'Legal hours (estimate)',
+    finePrint: 'Rut dates follow ODWC’s statewide pattern (peak around the second week of November) and vary by area and year. Hours are estimated as 30 minutes before sunrise to 30 minutes after sunset; confirm seasons and rules with ODWC.',
+  },
+  fish: {
+    hours: '',
+    finePrint: 'Tuned for largemouth bass. Water temperature is estimated from the past week’s air temperature, not measured: check yours and log it. Solunar periods come from the moon’s position; the evidence for them is weak, so they count for little.',
+  },
+};
+
+export function ForecastSheet({ property, species, onSpecies, prediction, cached, refreshing, onRefresh, onOpenPin, onClose }: Props) {
   const tz = property.timezone;
   const today = todayIn(tz);
   // Days that are already over are skipped (the forecast may be a day old).
   const days = (prediction?.days ?? []).filter((d) => d.date >= today);
-  const [open, setOpen] = useState<string | null>(days[0]?.date ?? null);
+  const [open, setOpen] = useState<string | null>(today);
+  const text = TEXT[species];
 
   return (
-    <Sheet title="Duck forecast" onClose={onClose}>
+    <Sheet title="Forecast" onClose={onClose}>
+      <div className="segmented forecast-tabs" role="radiogroup" aria-label="Which forecast">
+        {FORECAST_SPECIES.map((s) => (
+          <button key={s.key} type="button" role="radio" aria-checked={species === s.key}
+            className={species === s.key ? 'on' : ''} onClick={() => onSpecies(s.key)}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+
       <div className="forecast-meta">
         <p className="hint">
           {prediction ? `Weather from ${ago(prediction.forecast_fetched_at)}. ${cached ? 'No signal: showing the copy saved on this phone.' : 'Updates every 3 hours.'}` : cached ? 'No signal, and no forecast saved on this phone yet.' : 'No forecast yet.'}
@@ -62,6 +93,7 @@ export function ForecastSheet({ property, prediction, cached, refreshing, onRefr
                 <span className="list-main">
                   {dayName(d.date, today)}
                   <span className="list-sub">
+                    {species === 'fish' && s.water_f != null ? `Water ~${s.water_f}°F, ` : ''}
                     {s.wind_from ? `${s.wind_from} ${s.wind_mph} mph` : 'Calm'}
                     {s.low_f !== null ? `, ${s.low_f}–${s.high_f}°F` : ''}
                   </span>
@@ -97,22 +129,45 @@ export function ForecastSheet({ property, prediction, cached, refreshing, onRefr
                       </div>
                     ))}
                   </dl>
-                  <p className="hint">
-                    Shooting hours (estimate): {clock(d.shooting.start, tz)} – {clock(d.shooting.end, tz)}
-                  </p>
+                  {d.shooting && text.hours && (
+                    <p className="hint">{text.hours}: {clock(d.shooting.start, tz)} – {clock(d.shooting.end, tz)}</p>
+                  )}
 
-                  <h4>Blinds for a {s.wind_from ?? 'light'} wind</h4>
-                  {d.blinds.length ? (
-                    <ul className="blind-picks">
-                      {d.blinds.map((b) => (
-                        <li key={b.pin_id}>
-                          <button type="button" className="link" onClick={() => onOpenPin(b.pin_id)}>{b.name}</button>
-                          <span className="hint">{b.fit === 'good' ? 'good wind' : 'workable'}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="hint">No blind is marked for this wind. Tap a blind and set its good wind directions.</p>
+                  {d.solunar && d.solunar.length > 0 && (
+                    <>
+                      <h4>Solunar periods</h4>
+                      <ul className="solunar">
+                        {d.solunar.map((p) => (
+                          <li key={p.start}>
+                            <span>{p.kind === 'major' ? 'Major' : 'Minor'}</span>
+                            <span>{clock(p.start, tz)} – {clock(p.end, tz)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {s.moon_pct !== undefined && <p className="hint">Moon {s.moon_pct}% full.</p>}
+                    </>
+                  )}
+
+                  {d.notes && d.notes.length > 0 && (
+                    <>
+                      <h4>Other fish</h4>
+                      <ul className="notes">
+                        {d.notes.map((n) => <li key={n}>{n}</li>)}
+                      </ul>
+                    </>
+                  )}
+
+                  {species === 'duck' && (
+                    <Picks title={`Blinds for a ${s.wind_from ?? 'light'} wind`} picks={d.blinds} onOpenPin={onOpenPin}
+                      empty="No blind is marked for this wind. Tap a blind and set its good wind directions." />
+                  )}
+                  {species === 'deer' && (
+                    <>
+                      <Picks title={`Morning stands for a ${s.wind_from ?? 'light'} wind`} picks={d.blinds} onOpenPin={onOpenPin}
+                        empty="No stand is marked for this wind. Tap a stand and set its good wind directions." />
+                      <Picks title={`Evening stands for a ${s.evening_wind_from ?? 'light'} wind`} picks={d.evening_blinds ?? []}
+                        onOpenPin={onOpenPin} empty="No stand is marked for the evening wind." />
+                    </>
                   )}
                 </div>
               )}
@@ -121,14 +176,33 @@ export function ForecastSheet({ property, prediction, cached, refreshing, onRefr
         })}
       </ul>
 
-      {prediction && <LearningNote learning={prediction.learning} />}
+      {prediction && species === 'duck' && <LearningNote learning={prediction.learning} />}
 
       <p className="hint fine-print">
-        The score is a rough guide from the weather, not a promise. Shooting hours are estimated as 30 minutes
-        before sunrise to sunset; confirm seasons, hours and limits with the Oklahoma Department of Wildlife
-        Conservation. Weather data by Open-Meteo.com.
+        The score is a rough guide from the weather, not a promise. {text.finePrint} Weather data by Open-Meteo.com.
       </p>
     </Sheet>
+  );
+}
+
+/** Blinds or stands that suit a wind; tap one to open it on the map. */
+function Picks({ title, picks, empty, onOpenPin }: { title: string; picks: BlindPick[]; empty: string; onOpenPin: (id: string) => void }) {
+  return (
+    <>
+      <h4>{title}</h4>
+      {picks.length ? (
+        <ul className="blind-picks">
+          {picks.map((b) => (
+            <li key={b.pin_id}>
+              <button type="button" className="link" onClick={() => onOpenPin(b.pin_id)}>{b.name}</button>
+              <span className="hint">{b.fit === 'good' ? 'good wind' : 'workable'}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="hint">{empty}</p>
+      )}
+    </>
   );
 }
 

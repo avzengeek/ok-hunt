@@ -13,6 +13,7 @@ import type {
   PhotoInput,
   Pin,
   PinInput,
+  ForecastSpecies,
   Prediction,
   SyncChanges,
   Property,
@@ -95,11 +96,11 @@ export const api = {
   weatherAt: (lat: number, lon: number, time: string) =>
     request<WeatherAt>('GET', `/api/weather/at?lat=${lat}&lon=${lon}&time=${encodeURIComponent(time)}`),
 
-  // ---- duck forecast ----
-  getPrediction: (propertyId: string) =>
-    request<{ prediction: Prediction | null }>('GET', `/api/predictions?property_id=${propertyId}`),
-  refreshPrediction: (propertyId: string) =>
-    request<{ prediction: Prediction | null }>('POST', '/api/predictions/refresh', { property_id: propertyId }),
+  // ---- forecasts: ducks, deer, fish ----
+  getPrediction: (propertyId: string, species: ForecastSpecies) =>
+    request<{ prediction: Prediction | null }>('GET', `/api/predictions?property_id=${propertyId}&species=${species}`),
+  refreshPrediction: (propertyId: string, species: ForecastSpecies) =>
+    request<{ prediction: Prediction | null }>('POST', '/api/predictions/refresh', { property_id: propertyId, species }),
 
   sync: (since: number) => request<SyncChanges>('GET', `/api/sync?since=${since}`),
 
@@ -113,7 +114,11 @@ export const api = {
 
   // ---- phone alerts ----
   pushKey: () => request<{ publicKey: string }>('GET', '/api/push/key'),
-  pushSubscribe: (sub: PushSubscriptionJSON) => request<{ ok: true }>('PUT', '/api/push/subscription', sub),
+  /** Left out, `topics` keeps what the server has for this phone. */
+  pushSubscribe: (sub: PushSubscriptionJSON, topics?: ForecastSpecies[]) =>
+    request<{ ok: true }>('PUT', '/api/push/subscription', { ...sub, ...(topics ? { topics } : {}) }),
+  pushTopics: (endpoint: string) =>
+    request<{ topics: ForecastSpecies[] | null }>('GET', `/api/push/subscription?endpoint=${encodeURIComponent(endpoint)}`),
   pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscription', { endpoint }),
   pushTest: () => request<{ sent: number; failed: number; removed: number }>('POST', '/api/push/test'),
 };

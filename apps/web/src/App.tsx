@@ -12,6 +12,8 @@ import {
   type Pin,
   type Position,
   type HuntLog,
+  type ForecastSpecies,
+  FORECAST_SPECIES_KEYS,
   type Prediction,
   type Property,
   type PropertyInput,
@@ -108,6 +110,11 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   const [toast, setToast] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [logs, setLogs] = useState<HuntLog[]>([]);
+  // Which forecast the card and sheet show: ducks, deer or fish.
+  const [species, setSpecies] = useState<ForecastSpecies>(() => {
+    const saved = recall('forecastSpecies');
+    return (FORECAST_SPECIES_KEYS as readonly string[]).includes(saved ?? '') ? (saved as ForecastSpecies) : 'duck';
+  });
   const [prediction, setPrediction] = useState<Prediction | null>(null);
   // True when the forecast shown is the phone's saved copy (no signal).
   const [predictionCached, setPredictionCached] = useState(false);
@@ -143,6 +150,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     const forecastFor = params.get('forecast');
     if (forecastFor) {
       setPropertyId(forecastFor);
+      const which = params.get('species') ?? 'duck';
+      if ((FORECAST_SPECIES_KEYS as readonly string[]).includes(which)) setSpecies(which as ForecastSpecies);
       setPanel({ kind: 'forecast' });
       history.replaceState(null, '', '/');
     }
@@ -234,24 +243,26 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   // Only re-fit when the PROPERTY changes, not every time a pin is added.
   useEffect(fitToProperty, [map, propertyId, property?.boundary, pins.length > 0]);
 
-  // ---- Duck forecast ----
+  // ---- Forecasts ----
+  useEffect(() => remember('forecastSpecies', species), [species]);
+
   const refreshForecast = useCallback(async (id: string) => {
     setRefreshing(true);
     try {
-      setPrediction(await store.refreshPrediction(id));
+      setPrediction(await store.refreshPrediction(id, species));
       setPredictionCached(false);
     } catch (err) {
       showToast(`Could not update the forecast: ${(err as Error).message}`);
     } finally {
       setRefreshing(false);
     }
-  }, [showToast]);
+  }, [showToast, species]);
 
   useEffect(() => {
     setPrediction(null);
     if (!propertyId) return;
     let cancelled = false;
-    store.getPrediction(propertyId).then(({ prediction, cached }) => {
+    store.getPrediction(propertyId, species).then(({ prediction, cached }) => {
       if (cancelled) return;
       setPrediction(prediction);
       setPredictionCached(cached);
@@ -261,18 +272,20 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     }, () => {});
     return () => void (cancelled = true);
     // Re-check when the boundary changes (drawing one makes a forecast possible).
-  }, [propertyId, !!property?.boundary, refreshForecast]);
+  }, [propertyId, species, !!property?.boundary, refreshForecast]);
 
   // Opening the forecast re-reads it (no weather download), so blind
   // suggestions reflect pins edited since it was loaded.
   useEffect(() => {
     if (panel?.kind !== 'forecast' || !propertyId) return;
-    store.getPrediction(propertyId).then(({ prediction, cached }) => {
-      if (!prediction) return;
+    let cancelled = false;
+    store.getPrediction(propertyId, species).then(({ prediction, cached }) => {
+      if (!prediction || cancelled) return;
       setPrediction(prediction);
       setPredictionCached(cached);
     }, () => {});
-  }, [panel?.kind, propertyId]);
+    return () => void (cancelled = true);
+  }, [panel?.kind, propertyId, species]);
 
   // ---- Hunt logs ----
   useEffect(() => {
@@ -560,7 +573,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           )}
           <SyncChip status={syncStatus} onClick={() => setPanel({ kind: 'menu' })} />
           {prediction && property && (
-            <TodayCard prediction={prediction} timezone={property.timezone} onOpen={() => setPanel({ kind: 'forecast' })} />
+            <TodayCard prediction={prediction} species={species} timezone={property.timezone} onOpen={() => setPanel({ kind: 'forecast' })} />
           )}
           {tooFarOut.length > 0 && (
             <p className="mode-hint">Zoom in to see {tooFarOut.map((o) => o.label.toLowerCase()).join(' and ')}.</p>
@@ -750,7 +763,9 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
       {panel?.kind === 'forecast' && property && (
         <ForecastSheet
           property={property}
-          prediction={prediction}
+          species={species}
+          onSpecies={setSpecies}
+          prediction={prediction?.species === species || (!prediction?.species && species === 'duck') ? prediction : null}
           cached={predictionCached}
           refreshing={refreshing}
           onRefresh={() => refreshForecast(property.id)}

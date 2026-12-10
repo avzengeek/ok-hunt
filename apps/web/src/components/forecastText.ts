@@ -1,4 +1,4 @@
-// Small text helpers for showing the duck forecast.
+// Small text helpers for showing the forecasts.
 
 /** Two-word names for forecast factors, for the compact "today" card. */
 export const FACTOR_SHORT: Record<string, string> = {
@@ -16,6 +16,30 @@ export const FACTOR_SHORT: Record<string, string> = {
   bluebird: 'Bluebird',
   full_moon: 'Bright moon',
   your_logs: 'Your logs',
+  // Deer
+  rut_seeking: 'Pre-rut',
+  rut_chasing: 'Rut chasing',
+  rut_peak: 'Peak rut',
+  rut_second: 'Second rut',
+  front_passed: 'Front passed',
+  warm_spell: 'Warm spell',
+  storm_coming: 'Storm coming',
+  wind_strong: 'Strong wind',
+  moon_transit: 'Moon timing',
+  bright_moon: 'Bright moon',
+  // Fish
+  water_cold: 'Cold water',
+  water_cool: 'Cool water',
+  water_prime: 'Prime water temp',
+  water_warm: 'Warm water',
+  water_hot: 'Hot water',
+  water_warming: 'Warming',
+  water_cooling: 'Cooling water',
+  pre_front: 'Falling pressure',
+  post_front: 'Post-front',
+  wind_chop: 'Light chop',
+  solunar_twilight: 'Solunar',
+  solunar_phase: 'Moon phase',
 };
 
 /** "Today", "Tomorrow", or "Sat, Dec 12". */
