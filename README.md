@@ -171,7 +171,39 @@ Only devices in your tailnet can reach that address. Your router needs **no**
 port forwarding, and the app's port is bound to `127.0.0.1`, so even your home
 LAN can't reach it directly.
 
-### 5. Backups (do this before you rely on it)
+### 4b. Its own Tailscale name (optional, for a server that runs other apps too)
+
+With step 4, the app's address is the server's own Tailscale name. If the
+server also runs other things, you can give the server its own name (for
+example `macpro`) and keep `https://okhunt.<tailnet>.ts.net` for the app: a
+small Tailscale container in `docker-compose.yml` joins your tailnet as
+**okhunt** and passes HTTPS to the app (`ops/tailscale-serve.json`). Phones,
+sign-ins and alerts keep working because the address doesn't change.
+
+1. **Make a key:** Tailscale admin console > **Settings > Keys > Generate
+   auth key**. Leave **Reusable** and **Ephemeral** off. Copy the key
+   (`tskey-auth-...`); it's shown once.
+2. **Free the name:** admin console > **Machines**, the server's **...** menu >
+   **Edit machine name**. Turn off **Auto-generate from OS hostname** and
+   rename it (e.g. `macpro`). The app is unreachable from here until step 5.
+3. **Rename Ubuntu to match** (on the server, `ssh you@macpro` now):
+   `sudo hostnamectl set-hostname macpro`, then
+   `sudo sed -i "s/^127.0.1.1.*/127.0.1.1 macpro/" /etc/hosts`.
+4. **Stop the old forwarding** from step 4: `sudo tailscale serve --https=443 off`.
+5. **Start the app's Tailscale container:** in `.env` add
+   `COMPOSE_PROFILES=tailscale` and `TS_AUTHKEY=<your key>`, then
+   `git pull && docker compose up -d`. `docker compose logs tailscale` shows
+   it joining.
+6. **Stop it expiring:** in **Machines**, on both `okhunt` and `macpro`:
+   **...** > **Disable key expiry** (otherwise Tailscale signs them out after
+   about six months).
+
+If the new machine shows up as `okhunt-1`, the old name wasn't free yet:
+rename it to `okhunt` in the admin console. The key is only used once; its
+login is kept in the `tailscale-state` volume, so you can delete
+`TS_AUTHKEY` from `.env` afterwards.
+
+
 
 Backups run every night on their own, into `./backups` by default. Move them
 to a **second disk** and try one: see [docs/SERVER.md](docs/SERVER.md), which

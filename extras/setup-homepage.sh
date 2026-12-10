@@ -11,7 +11,14 @@ mkdir -p ~/homepage/config && cd ~/homepage
 # prefix Docker gave OK Hunt's containers (e.g. ok-hunt from ok-hunt-app-1).
 TSNAME=$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 OKHUNT=$(docker ps --format '{{.Names}}' | grep -- '-app-1$' | head -1 | sed 's/-app-1$//')
-echo "Tailscale name: $TSNAME   OK Hunt containers: $OKHUNT-app-1, $OKHUNT-db-1, $OKHUNT-backup-1"
+# OK Hunt's address: its own Tailscale name (okhunt.<tailnet>) if it has one
+# (README "Its own Tailscale name"), else this machine's.
+if docker ps --format '{{.Names}}' | grep -q -- "^$OKHUNT-tailscale-1$"; then
+  APPHOST="okhunt.${TSNAME#*.}"
+else
+  APPHOST="$TSNAME"
+fi
+echo "Tailscale name: $TSNAME   OK Hunt: https://$APPHOST   containers: $OKHUNT-app-1, $OKHUNT-db-1, $OKHUNT-backup-1"
 
 cat > docker-compose.yml <<EOF
 services:
@@ -57,7 +64,7 @@ EOF
 cat > config/services.yaml <<EOF
 - OK Hunt:
     - App:
-        href: https://$TSNAME
+        href: https://$APPHOST
         description: Ranch map, hunt log and forecasts
         icon: mdi-map-marker-radius
         server: macpro
