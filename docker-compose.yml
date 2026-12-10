@@ -1,9 +1,10 @@
 # Runs ok-hunt on your home server:  docker compose up -d --build
 #
 #   db   PostgreSQL + PostGIS. Data lives in the "db-data" volume.
-#   app  Node server (API + web app + tile proxy).
-#
-# Later milestones add a "worker" service (scheduled forecast fetching).
+#   app     Node server (API + web app + tile proxy + forecast worker).
+#   backup  Nightly database + photo backups into BACKUP_DIR, each one
+#           restore-tested (ops/backup.sh). "restore" is the same image with
+#           photos writable, used only by ops/restore.sh.
 #
 # Nothing here is reachable from the internet or even your LAN: the app port
 # is bound to 127.0.0.1 and Tailscale Serve publishes it to your tailnet only
@@ -50,6 +51,43 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+  backup:
+    # Same image as the database, so pg_dump matches the server's version.
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/ops/backup.sh"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Time zone for BACKUP_TIME (and the dates in backup file names).
+      TZ: ${TZ:-America/Chicago}
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-12}
+    volumes:
+      - ./ops:/ops:ro
+      - photos:/data/photos:ro
+      # A folder on the host. Put it on a different disk (see docs/SERVER.md).
+      - ${BACKUP_DIR:-./backups}:/backups
+
+  restore:
+    profiles: ["restore"] # never started by "docker compose up"
+    image: postgis/postgis:16-3.5
+    entrypoint: []
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: okhunt
+      PGDATABASE: okhunt
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - photos:/data/photos
+      - ${BACKUP_DIR:-./backups}:/backups:ro
 
 volumes:
   db-data:

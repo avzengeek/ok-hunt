@@ -4,3 +4,4 @@ dist/
 *.log
 # Local runtime data (tile cache, photos) when running outside Docker
 data/
+backups/
