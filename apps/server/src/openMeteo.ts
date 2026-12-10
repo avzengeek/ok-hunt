@@ -35,10 +35,11 @@ export const toHourlyWeather = (h: RawHourly): HourlyWeather => ({
   precip_mm: h.precipitation,
 });
 
-/** Hourly weather at one spot: the last 3 days and the next 7 (UTC times). */
+/** Hourly weather at one spot: the last 7 days (the fish forecast estimates
+ *  water temperature from them) and the next 7 (UTC times). */
 export async function fetchForecastHourly(fetchFn: typeof fetch, lat: number, lon: number): Promise<HourlyWeather> {
   const url = `${FORECAST_URL}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
-    `&hourly=${HOURLY_VARS.join(',')}&wind_speed_unit=ms&timezone=GMT&past_days=3&forecast_days=8`;
+    `&hourly=${HOURLY_VARS.join(',')}&wind_speed_unit=ms&timezone=GMT&past_days=7&forecast_days=8`;
   const data = await fetchJson<{ hourly?: RawHourly }>(fetchFn, url);
   if (!data.hourly?.time?.length) throw new HttpError(502, 'The weather service sent no forecast.');
   return toHourlyWeather(data.hourly);

@@ -522,6 +522,21 @@ describe.skipIf(!url)('API', () => {
       expect(res.json().record.waterfowl).toBeNull();
     });
 
+    it('keeps deer counts, fish caught and water temperature', async () => {
+      const id = randomUUID();
+      const res = await api({
+        method: 'PUT', url: `/api/hunt-logs/${id}`,
+        payload: logBody({ species: ['deer', 'fishing'], waterfowl: null, deer_seen: 7, bucks_seen: 2, fish_caught: 11, water_temp_c: 12.5 }),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().record).toMatchObject({ species: ['deer', 'fishing'], deer_seen: 7, bucks_seen: 2, fish_caught: 11, water_temp_c: 12.5 });
+      // Not filled in: null, not 0.
+      const blank = await api({ method: 'PUT', url: `/api/hunt-logs/${randomUUID()}`, payload: logBody({ waterfowl: null }) });
+      expect(blank.json().record).toMatchObject({ deer_seen: null, bucks_seen: null, fish_caught: null, water_temp_c: null });
+      await api({ method: 'DELETE', url: `/api/hunt-logs/${id}`, payload: { deleted_at: at('2026-12-06T09:00:00Z') } });
+      await api({ method: 'DELETE', url: `/api/hunt-logs/${blank.json().record.id}`, payload: { deleted_at: at('2026-12-06T09:00:00Z') } });
+    });
+
     it('rejects bad logs', async () => {
       const otherProp = randomUUID();
       await api({ method: 'PUT', url: `/api/properties/${otherProp}`, payload: { name: 'Elsewhere', updated_at: at('2026-01-01T00:00:00Z') } });
@@ -677,12 +692,51 @@ describe.skipIf(!url)('API', () => {
       expect(res.json().prediction.days).toHaveLength(7);
     });
 
-    it("keeps today's score for learning", async () => {
-      const rows = await sql`SELECT to_char(day, 'YYYY-MM-DD') AS day, source, score FROM day_scores WHERE property_id = ${propertyId}`;
+    it("keeps today's score for learning, for each forecast", async () => {
+      const rows = await sql`
+        SELECT species, to_char(day, 'YYYY-MM-DD') AS day, source, score FROM day_scores
+        WHERE property_id = ${propertyId} ORDER BY species`;
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
-      const p = (await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}` })).json().prediction;
+      const get = async (species: string) =>
+        (await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}&species=${species}` })).json().prediction;
       // Stored BEFORE learning: the general rules' score for today.
-      expect(rows).toEqual([{ day: today, source: 'forecast', score: p.days[0].base_score }]);
+      expect(rows).toEqual(await Promise.all(['deer', 'duck', 'fish'].map(async (species) =>
+        ({ species, day: today, source: 'forecast', score: (await get(species)).days[0].base_score }))));
+    });
+
+    it('serves deer and fish forecasts from the same weather', async () => {
+      const calls = forecastCalls.length;
+      const standId = randomUUID();
+      await api({ method: 'PUT', url: `/api/pins/${standId}`, payload: pinBody({ type: 'stand', name: 'Creek stand', good_winds: ['NW'] }) });
+      const get = async (species: string) =>
+        (await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}&species=${species}` })).json().prediction;
+
+      const deer = await get('deer');
+      expect(deer.species).toBe('deer');
+      expect(deer.learning).toBeNull();
+      expect(deer.days).toHaveLength(7);
+      const d = deer.days[1];
+      // Deer: 30 minutes before sunrise to 30 minutes after sunset.
+      expect(Date.parse(d.shooting.end) - Date.parse(d.sunset)).toBe(30 * 60_000);
+      expect(d.windows.map((w: { label: string }) => w.label)).toEqual(['Morning sit', 'Midday', 'Evening sit']);
+      // Stands only (not the duck blind), for the morning AND the evening wind.
+      expect(d.blinds).toEqual([expect.objectContaining({ name: 'Creek stand', fit: 'good' })]);
+      expect(d.evening_blinds).toEqual([expect.objectContaining({ name: 'Creek stand', fit: 'good' })]);
+
+      const fish = await get('fish');
+      const f = fish.days[1];
+      expect(f.blinds).toEqual([]);
+      expect(f.shooting).toBeUndefined();
+      // The fake weather is a steady 5 °C (41 °F): cold water.
+      expect(f.summary.water_f).toBe(41);
+      expect(f.factors[0]).toMatchObject({ key: 'water_cold', points: -1.5 });
+      expect(f.solunar.filter((s: { kind: string }) => s.kind === 'major')).toHaveLength(2);
+      expect(f.notes).toHaveLength(2);
+
+      // No extra weather downloads: all three came from one refresh.
+      expect(forecastCalls.length).toBe(calls);
+      expect((await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}&species=bass` })).statusCode).toBe(400);
+      await api({ method: 'DELETE', url: `/api/pins/${standId}`, payload: { deleted_at: at('2026-12-09T00:00:00Z') } });
     });
 
     it('learns from logged duck hunts, rebuilding past days from old weather', async () => {
@@ -894,6 +948,40 @@ describe.skipIf(!url)('API', () => {
       // The next worker run three hours later says nothing new.
       expect(await sendGreatDayAlerts(sql, push, propertyId, days)).toEqual([]);
       expect(pushed).toHaveLength(before + 1);
+    });
+
+    it('lets each phone pick which forecasts alert it', async () => {
+      const ep = 'https://push.example/kai-phone';
+      const topics = async () => (await api({ method: 'GET', url: `/api/push/subscription?endpoint=${encodeURIComponent(ep)}` })).json().topics;
+      expect(await topics()).toEqual(['duck']); // the default
+      await api({ method: 'PUT', url: '/api/push/subscription', payload: { ...sub(ep), topics: ['deer', 'fish'] } });
+      expect(await topics()).toEqual(['deer', 'fish']);
+      // Re-sent on app open without topics: the choice is kept.
+      await api({ method: 'PUT', url: '/api/push/subscription', payload: sub(ep) });
+      expect(await topics()).toEqual(['deer', 'fish']);
+
+      const day = (date: string) =>
+        ({
+          date, label: 'Great', score: 9,
+          factors: [{ key: 'rut_chasing', points: 1.5, text: 'Rut chasing phase: bucks on their feet all day.' }],
+          windows: [], sunrise: '', sunset: '',
+          summary: { high_f: 40, low_f: 25, wind_from: 'N', wind_deg: 0, wind_mph: 6, cloud_pct: 50, precip_in: 0, water_f: 58 },
+        }) as DayForecast;
+      const days = [day('2026-11-08'), day('2026-11-09')];
+      const before = pushed.length;
+      // Ducks are off for this phone now: nothing sent, and the alert isn't used up.
+      expect(await sendGreatDayAlerts(sql, push, propertyId, days, 'duck')).toEqual([]);
+      expect(await sendGreatDayAlerts(sql, push, propertyId, days, 'deer')).toHaveLength(1);
+      expect(pushed.at(-1)!.msg).toMatchObject({
+        title: 'Tomorrow looks great for deer',
+        body: 'Test Ranch: 9/10. Rut chasing phase: bucks on their feet all day. N wind 6 mph at dawn and dusk.',
+        url: `/?forecast=${propertyId}&species=deer`,
+      });
+      // Fish has its own "once per day" record.
+      await sendGreatDayAlerts(sql, push, propertyId, days, 'fish');
+      expect(pushed.at(-1)!.msg.title).toBe('Tomorrow looks great for fishing');
+      expect(pushed.at(-1)!.msg.body).toMatch(/Water about 58°F\.$/);
+      expect(pushed).toHaveLength(before + 2);
     });
 
     it('turns alerts off', async () => {

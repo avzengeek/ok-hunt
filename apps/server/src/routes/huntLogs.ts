@@ -25,6 +25,7 @@ export function selectLogs(sql: Sql) {
            h.start_at, h.end_at, h.species, h.hunter_ids,
            h.wind_dir_deg, h.wind_speed_ms, h.temp_c, h.pressure_hpa, h.cloud_pct, h.precip_mm,
            h.weather_source, h.animals_seen, h.notes, h.harvests,
+           h.deer_seen, h.bucks_seen, h.fish_caught, h.water_temp_c,
            -- The waterfowl row as a JSON object, or null when there isn't one.
            CASE WHEN w.hunt_log_id IS NULL THEN NULL ELSE json_build_object(
              'ducks_seen', w.ducks_seen, 'ducks_harvested', w.ducks_harvested, 'species', w.species,
@@ -78,12 +79,14 @@ export async function huntLogRoutes(app: FastifyInstance, sql: Sql) {
         INSERT INTO hunt_logs (
           id, property_id, pin_id, hunt_date, start_at, end_at, species, hunter_ids,
           wind_dir_deg, wind_speed_ms, temp_c, pressure_hpa, cloud_pct, precip_mm, weather_source,
-          animals_seen, notes, harvests, updated_at, created_by, updated_by)
+          animals_seen, notes, harvests, deer_seen, bucks_seen, fish_caught, water_temp_c,
+          updated_at, created_by, updated_by)
         VALUES (
           ${id}, ${l.property_id}, ${l.pin_id}, ${l.hunt_date}, ${l.start_at}, ${l.end_at},
           ${l.species}::text[], ${l.hunter_ids}::uuid[],
           ${l.wind_dir_deg}, ${l.wind_speed_ms}, ${l.temp_c}, ${l.pressure_hpa}, ${l.cloud_pct}, ${l.precip_mm},
           ${l.weather_source}, ${l.animals_seen}, ${l.notes}, ${tx.json(l.harvests as never)},
+          ${l.deer_seen}, ${l.bucks_seen}, ${l.fish_caught}, ${l.water_temp_c},
           ${l.updated_at}, ${userId}, ${userId})
         ON CONFLICT (id) DO UPDATE SET
           property_id = EXCLUDED.property_id, pin_id = EXCLUDED.pin_id, hunt_date = EXCLUDED.hunt_date,
@@ -93,6 +96,8 @@ export async function huntLogRoutes(app: FastifyInstance, sql: Sql) {
           pressure_hpa = EXCLUDED.pressure_hpa, cloud_pct = EXCLUDED.cloud_pct,
           precip_mm = EXCLUDED.precip_mm, weather_source = EXCLUDED.weather_source,
           animals_seen = EXCLUDED.animals_seen, notes = EXCLUDED.notes, harvests = EXCLUDED.harvests,
+          deer_seen = EXCLUDED.deer_seen, bucks_seen = EXCLUDED.bucks_seen,
+          fish_caught = EXCLUDED.fish_caught, water_temp_c = EXCLUDED.water_temp_c,
           updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
         WHERE hunt_logs.deleted_at IS NULL
           AND hunt_logs.updated_at <= EXCLUDED.updated_at

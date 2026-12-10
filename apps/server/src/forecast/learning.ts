@@ -10,6 +10,7 @@ import {
   outcomeScore,
   predictDays,
   type DayForecast,
+  type ForecastSpecies,
   type LearnedModel,
   type LearningSample,
   type PredictorConfig,
@@ -27,12 +28,15 @@ const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:
  * is the last, which saw the most real weather. 'history' rows never
  * replace a 'forecast' row.
  */
-export async function saveDayScore(sql: Sql, propertyId: string, day: DayForecast, source: 'forecast' | 'history', configHash: string) {
+export async function saveDayScore(
+  sql: Sql, propertyId: string, day: DayForecast, source: 'forecast' | 'history', configHash: string,
+  species: ForecastSpecies = 'duck',
+) {
   const factors = day.factors.map((f) => f.key);
   await sql`
-    INSERT INTO day_scores (property_id, day, score, factors, source, config_hash)
-    VALUES (${propertyId}, ${day.date}, ${day.score}, ${factors}::text[], ${source}, ${configHash})
-    ON CONFLICT (property_id, day) DO UPDATE SET
+    INSERT INTO day_scores (property_id, species, day, score, factors, source, config_hash)
+    VALUES (${propertyId}, ${species}, ${day.date}, ${day.score}, ${factors}::text[], ${source}, ${configHash})
+    ON CONFLICT (property_id, species, day) DO UPDATE SET
       score = EXCLUDED.score, factors = EXCLUDED.factors, source = EXCLUDED.source,
       config_hash = EXCLUDED.config_hash, computed_at = now()
     WHERE EXCLUDED.source = 'forecast' OR day_scores.source = 'history'`;
@@ -54,7 +58,8 @@ export async function backfillDayScores(sql: Sql, deps: ForecastDeps, propertyId
     FROM hunt_logs h JOIN waterfowl_details w ON w.hunt_log_id = h.id
     WHERE h.property_id = ${propertyId} AND h.deleted_at IS NULL
       AND h.hunt_date < (now() AT TIME ZONE ${p.timezone})::date
-      AND NOT EXISTS (SELECT 1 FROM day_scores d WHERE d.property_id = h.property_id AND d.day = h.hunt_date)
+      AND NOT EXISTS (SELECT 1 FROM day_scores d
+                      WHERE d.property_id = h.property_id AND d.species = 'duck' AND d.day = h.hunt_date)
     ORDER BY day DESC LIMIT ${limit}`;
   let done = 0;
   for (const { day } of missing) {
@@ -81,7 +86,7 @@ export async function loadModel(sql: Sql, propertyId: string, cfg: PredictorConf
            w.flight_first_light, w.flight_mid_morning, w.flight_afternoon, w.ducks_seen
     FROM hunt_logs h
     JOIN waterfowl_details w ON w.hunt_log_id = h.id
-    JOIN day_scores d ON d.property_id = h.property_id AND d.day = h.hunt_date
+    JOIN day_scores d ON d.property_id = h.property_id AND d.species = 'duck' AND d.day = h.hunt_date
     WHERE h.property_id = ${propertyId} AND h.deleted_at IS NULL`;
 
   // Several hunters logging the same morning is ONE day of evidence:

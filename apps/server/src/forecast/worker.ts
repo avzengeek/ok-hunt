@@ -1,5 +1,5 @@
-// The forecast worker: downloads weather and re-scores the duck forecast for
-// every property, every few hours, so the forecast is ready when someone
+// The forecast worker: downloads weather and re-scores the duck, deer and
+// fish forecasts for every property, every few hours, so the forecast is ready when someone
 // opens the app (and works from the last good copy if the weather service
 // is down).
 //
@@ -8,11 +8,21 @@
 //   2. daily lows at its freeze check-in locations up north (1 request)
 //   3. save both raw (forecast_snapshots), so a future version of the
 //      scoring can be re-run on exactly the same data
-//   4. score the next 7 days, save the result (predictions)
+//   4. score the next 7 days for ducks, deer and fish from that same
+//      weather, and save each (predictions, one row per forecast)
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { FastifyBaseLogger } from 'fastify';
-import { applyLearning, mergeConfig, predictDays, type PredictorConfig } from '@ok-hunt/shared';
+import {
+  applyLearning,
+  mergeConfig,
+  predictDays,
+  predictDeerDays,
+  predictFishDays,
+  type DayForecast,
+  type ForecastSpecies,
+  type PredictorConfig,
+} from '@ok-hunt/shared';
 import type { Sql } from '../db';
 import { fetchDailyLows, fetchForecastHourly } from '../openMeteo';
 import type { PushDeps } from '../push';
@@ -54,12 +64,15 @@ export async function refreshProperty(sql: Sql, deps: ForecastDeps, propertyId: 
   ]);
   const now = deps.now?.() ?? new Date();
 
-  const days = predictDays(
-    { lat: p.lat, lon: p.lon, timezone: p.timezone, hourly, north, firstDay: localToday(now, p.timezone), days: FORECAST_DAYS },
-    deps.config,
-  );
+  const today = localToday(now, p.timezone);
+  const input = { lat: p.lat, lon: p.lon, timezone: p.timezone, hourly, north, firstDay: today, days: FORECAST_DAYS };
+  const forecasts: Record<ForecastSpecies, DayForecast[]> = {
+    duck: predictDays(input, deps.config),
+    deer: predictDeerDays(input, deps.config),
+    fish: predictFishDays(input, deps.config),
+  };
 
-  const [row] = await sql.begin(async (tx) => {
+  await sql.begin(async (tx) => {
     await tx`
       INSERT INTO forecast_snapshots (property_id, location_name, location, source, fetched_at, hourly)
       VALUES (${p.id}, 'property', ST_SetSRID(ST_MakePoint(${p.lon}, ${p.lat}), 4326), 'open-meteo', ${now}, ${tx.json(hourly as never)})`;
@@ -69,14 +82,17 @@ export async function refreshProperty(sql: Sql, deps: ForecastDeps, propertyId: 
         INSERT INTO forecast_snapshots (property_id, location_name, location, source, fetched_at, hourly)
         VALUES (${p.id}, ${loc.name}, ST_SetSRID(ST_MakePoint(${where.lon}, ${where.lat}), 4326), 'open-meteo', ${now}, ${tx.json(loc as never)})`;
     }
-    return tx`
-      INSERT INTO predictions (property_id, generated_at, forecast_fetched_at, config_hash, days)
-      VALUES (${p.id}, ${now}, ${now}, ${deps.configHash}, ${tx.json(days as never)})
-      RETURNING id`;
+    for (const [species, days] of Object.entries(forecasts)) {
+      await tx`
+        INSERT INTO predictions (property_id, species, generated_at, forecast_fetched_at, config_hash, days)
+        VALUES (${p.id}, ${species}, ${now}, ${now}, ${deps.configHash}, ${tx.json(days as never)})`;
+    }
   });
-  // Keep today's score for good: learning compares it with the hunt logs.
-  if (days[0]?.date === localToday(now, p.timezone)) await saveDayScore(sql, p.id, days[0], 'forecast', deps.configHash);
-  return { id: row.id as string, days };
+  // Keep today's scores for good: learning compares them with the hunt logs.
+  for (const [species, days] of Object.entries(forecasts) as [ForecastSpecies, DayForecast[]][]) {
+    if (days[0]?.date === today) await saveDayScore(sql, p.id, days[0], 'forecast', deps.configHash, species);
+  }
+  return forecasts;
 }
 
 /** Old raw weather and old predictions aren't needed: keep two weeks. */
@@ -102,7 +118,7 @@ export function startForecastWorker(sql: Sql, deps: ForecastDeps, push: PushDeps
       for (const p of props) {
         try {
           const result = await refreshProperty(sql, deps, p.id);
-          log.info({ property: p.name }, 'Duck forecast updated');
+          log.info({ property: p.name }, 'Forecasts updated');
           // Hunted days with no stored score yet: rebuild from past weather.
           const rebuilt = await backfillDayScores(sql, deps, p.id).catch((err: Error) => {
             log.warn({ property: p.name, err: err.message }, 'Could not rebuild past forecasts');
@@ -110,14 +126,16 @@ export function startForecastWorker(sql: Sql, deps: ForecastDeps, push: PushDeps
           });
           if (rebuilt) log.info({ property: p.name, days: rebuilt }, 'Rebuilt past forecasts for hunt logs');
           if (result) {
-            // Alerts use the forecast WITH what the hunt logs taught it.
-            const learned = applyLearning(result.days, await loadModel(sql, p.id, deps.config), deps.config);
-            for (const a of await sendGreatDayAlerts(sql, push, p.id, learned)) {
-              log.info({ property: p.name, day: a.date, ...a.report }, 'Great-day alert sent');
+            // Duck alerts use the forecast WITH what the hunt logs taught it.
+            const ducks = applyLearning(result.duck, await loadModel(sql, p.id, deps.config), deps.config);
+            for (const [species, days] of [['duck', ducks], ['deer', result.deer], ['fish', result.fish]] as const) {
+              for (const a of await sendGreatDayAlerts(sql, push, p.id, days, species)) {
+                log.info({ property: p.name, species, day: a.date, ...a.report }, 'Great-day alert sent');
+              }
             }
           }
         } catch (err) {
-          log.warn({ property: p.name, err: (err as Error).message }, 'Duck forecast update failed');
+          log.warn({ property: p.name, err: (err as Error).message }, 'Forecast update failed');
         }
       }
       await pruneForecasts(sql);

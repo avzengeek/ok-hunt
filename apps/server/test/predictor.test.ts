@@ -8,6 +8,9 @@ import {
   mergeConfig,
   mphToMs,
   predictDays,
+  predictDeerDays,
+  predictFishDays,
+  rutPhase,
   type HourlyWeather,
   type NorthDaily,
 } from '@ok-hunt/shared';
@@ -53,7 +56,7 @@ describe('duck forecast engine', () => {
     const sunrise = new Date(day.sunrise);
     expect(sunrise.getUTCHours() * 60 + sunrise.getUTCMinutes()).toBeGreaterThan(13 * 60);
     expect(sunrise.getUTCHours() * 60 + sunrise.getUTCMinutes()).toBeLessThan(14 * 60);
-    expect(Date.parse(day.sunrise) - Date.parse(day.shooting.start)).toBe(30 * 60_000);
+    expect(Date.parse(day.sunrise) - Date.parse(day.shooting!.start)).toBe(30 * 60_000);
     expect(day.windows.map((w) => [w.key, w.score])).toEqual([['morning', 5.5], ['midday', 3.5], ['evening', 4.5]]);
   });
 
@@ -132,6 +135,112 @@ describe('duck forecast engine', () => {
     expect(blindFit(180, ['N', 'NW'])).toBeNull();
     expect(blindFit(null, ['N'])).toBeNull();
     expect(blindFit(90, [])).toBeNull();
+  });
+});
+
+// The moon changes by date, so most deer/fish tests switch it off and test it
+// on its own.
+const noMoon = mergeConfig({ deer: { moon: { enabled: false } }, fish: { solunar: { enabled: false } } });
+const deer = (hourly: HourlyWeather, config = noMoon, firstDay = '2026-12-04') =>
+  predictDeerDays({ lat: LAT, lon: LON, timezone: TZ, hourly, firstDay, days: 5 }, config);
+const fish = (hourly: HourlyWeather, config = noMoon, firstDay = '2026-12-04') =>
+  predictFishDays({ lat: LAT, lon: LON, timezone: TZ, hourly, firstDay, days: 5 }, config);
+
+describe('deer forecast engine', () => {
+  it('knows the Oklahoma rut calendar', () => {
+    expect(rutPhase('2026-10-10', cfg)).toBeNull();
+    expect(rutPhase('2026-10-25', cfg)).toBe('seeking');
+    expect(rutPhase('2026-11-08', cfg)).toBe('chasing');
+    expect(rutPhase('2026-11-15', cfg)).toBe('peak'); // ODWC: peak breeding around Nov 15
+    expect(rutPhase('2026-11-30', cfg)).toBe('post');
+    expect(rutPhase('2026-12-13', cfg)).toBe('second');
+    expect(rutPhase('2027-01-10', cfg)).toBeNull();
+  });
+
+  it('gives an ordinary post-rut day the base score, with legal hours to 30 min after sunset', () => {
+    const [day] = deer(series(() => mild));
+    expect(day.score).toBe(5);
+    expect(day.factors).toEqual([]);
+    expect(Date.parse(day.shooting!.end) - Date.parse(day.sunset)).toBe(30 * 60_000);
+    expect(day.windows.map((w) => [w.key, w.score])).toEqual([['morning', 5.5], ['midday', 3.5], ['evening', 5.5]]);
+    expect(day.summary.evening_wind_from).toBe('S');
+  });
+
+  it('adds the second rut and keeps midday open in the rut', () => {
+    const day = deer(series(() => mild), noMoon, '2026-12-06')[0];
+    expect(day.factors.map((f) => f.key)).toEqual(['rut_second']);
+    expect(day.score).toBe(5.5);
+  });
+
+  it('likes a front passing and dislikes a warm spell', () => {
+    const front = series((h) => {
+      const passed = h >= DEC5 - 3;
+      const hpa = passed ? 1006 + Math.min(14, (h - (DEC5 - 3)) * 0.8) : 1016 - Math.max(0, h - (DEC5 - 30)) * 0.35;
+      return passed ? { tempF: 30, mph: 12, dir: 320, hpa, cloud: 60 } : { tempF: 58, mph: 10, dir: 190, hpa, cloud: 50 };
+    });
+    const cold = deer(front).find((d) => d.date === '2026-12-05')!;
+    expect(cold.factors.map((f) => f.key)).toEqual(expect.arrayContaining(['front_passed', 'temp_drop']));
+    expect(cold.score).toBeGreaterThanOrEqual(7);
+
+    const warm = deer(series((h) => ({ ...mild, tempF: h >= DEC5 ? 78 : 50 }))).find((d) => d.date === '2026-12-05')!;
+    expect(warm.factors.find((f) => f.key === 'warm_spell')?.text).toMatch(/high 78°F/);
+    expect(warm.score).toBe(4);
+  });
+
+  it('marks strong wind and a downpour', () => {
+    const [day] = deer(series(() => ({ ...mild, mph: 25, mm: 2 })));
+    expect(day.factors.map((f) => f.key).sort()).toEqual(['precip_heavy', 'wind_strong']);
+  });
+
+  it('can count the moon, at low weight', () => {
+    const days = deer(series(() => mild), cfg);
+    const moonPts = days.flatMap((d) => d.factors).filter((f) => ['moon_transit', 'bright_moon'].includes(f.key));
+    for (const f of moonPts) expect(Math.abs(f.points)).toBeLessThanOrEqual(0.25);
+    expect(days[0].summary.moon_pct).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('fish forecast engine', () => {
+  it('estimates water temperature and scores by it', () => {
+    const prime = fish(series(() => ({ ...mild, tempF: 62 })))[0];
+    expect(prime.summary.water_f).toBe(62);
+    expect(prime.factors[0]).toMatchObject({ key: 'water_prime', points: 1.5 });
+    expect(prime.shooting).toBeUndefined();
+    expect(prime.notes![0]).toMatch(/^Crappie: spawning/);
+
+    const cold = fish(series(() => ({ ...mild, tempF: 38 })))[0];
+    expect(cold.factors[0]).toMatchObject({ key: 'water_cold', points: -1.5 });
+    // Cold water: the warm middle of the day is the best window.
+    const best = [...cold.windows].sort((a, b) => b.score - a.score)[0];
+    expect(best.key).toBe('midday');
+  });
+
+  it('sees warming water', () => {
+    // 45°F for days, then 70°F from Dec 5 (local).
+    const day = fish(series((h) => ({ ...mild, tempF: h >= DEC5 ? 70 : 45 })), noMoon, '2026-12-08')[0];
+    expect(day.factors.map((f) => f.key)).toContain('water_warming');
+  });
+
+  it('likes falling pressure before a front, not the bluebird day after', () => {
+    const falling = fish(series((h) => ({ ...mild, tempF: 62, hpa: 1018 - Math.max(0, h - DEC5) * 0.3 }))).find((d) => d.date === '2026-12-05')!;
+    expect(falling.factors.map((f) => f.key)).toContain('pre_front');
+
+    const after = fish(series((h) => ({ ...mild, tempF: 62, cloud: 5, hpa: Math.min(1028, 1010 + Math.max(0, h - (DEC5 - 30)) * 0.5) })))
+      .find((d) => d.date === '2026-12-05')!;
+    expect(after.factors.map((f) => f.key)).toContain('post_front');
+  });
+
+  it('lists solunar periods: two majors, minors when the moon rises or sets', () => {
+    const days = fish(series(() => mild), cfg);
+    for (const d of days) {
+      const majors = d.solunar!.filter((p) => p.kind === 'major');
+      expect(majors).toHaveLength(2);
+      for (const p of majors) expect(Date.parse(p.end) - Date.parse(p.start)).toBe(2 * 3600_000);
+      // Moon overhead and underfoot are about 12 h 25 min apart.
+      const gap = Math.abs(Date.parse(majors[1].start) - Date.parse(majors[0].start)) / 3600_000;
+      expect(gap).toBeGreaterThan(11.5);
+      expect(gap).toBeLessThan(13.5);
+    }
   });
 });
 

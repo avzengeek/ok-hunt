@@ -59,13 +59,17 @@ export interface SendReport {
 
 /**
  * Send one message to every phone of the given users (or of everyone).
- * One phone failing never stops the others.
+ * With `topic`, only phones that turned that alert on ('duck', 'deer' or
+ * 'fish'). One phone failing never stops the others.
  */
-export async function sendToUsers(sql: Sql, deps: PushDeps, userIds: string[] | 'all', msg: PushMessage): Promise<SendReport> {
+export async function sendToUsers(
+  sql: Sql, deps: PushDeps, userIds: string[] | 'all', msg: PushMessage, topic?: string,
+): Promise<SendReport> {
   const subs = await sql<{ endpoint: string; p256dh: string; auth: string }[]>`
     SELECT s.endpoint, s.p256dh, s.auth FROM push_subscriptions s
     JOIN users u ON u.id = s.user_id
-    WHERE u.deleted_at IS NULL ${userIds === 'all' ? sql`` : sql`AND s.user_id IN ${sql(userIds)}`}`;
+    WHERE u.deleted_at IS NULL ${userIds === 'all' ? sql`` : sql`AND s.user_id IN ${sql(userIds)}`}
+      ${topic ? sql`AND ${topic} = ANY(s.topics)` : sql``}`;
   const report: SendReport = { sent: 0, failed: 0, removed: 0 };
   if (!subs.length) return report;
 
@@ -78,7 +82,7 @@ export async function sendToUsers(sql: Sql, deps: PushDeps, userIds: string[] | 
       try {
         await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
           vapidDetails: { subject: deps.contact, ...keys },
-          // Drop it if the phone is off for 12 hours: a stale duck alert is useless.
+          // Drop it if the phone is off for 12 hours: a stale alert is useless.
           TTL: 12 * 3600,
           urgency: 'normal',
           // Same topic = a newer message replaces one still waiting for delivery.
