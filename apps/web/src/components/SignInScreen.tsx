@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api } from '../api';
 
 export function SignInScreen({ setup, onSignedIn }: { setup: boolean; onSignedIn: () => void }) {
+  const [logoLoaded, setLogoLoaded] = useState(false);
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -27,6 +28,10 @@ export function SignInScreen({ setup, onSignedIn }: { setup: boolean; onSignedIn
   return (
     <main className="signin">
       <form onSubmit={submit}>
+        {/* Custom logo, if the server has one (see apps/server/src/branding.ts).
+            Hidden until it loads, so there's no broken image without one. */}
+        <img src="/logo.png" alt="" className="signin-logo" hidden={!logoLoaded}
+          onLoad={() => setLogoLoaded(true)} />
         <h1>OK Hunt</h1>
         {setup && (
           <p className="hint">

@@ -25,5 +25,12 @@ export const config = {
    * to "mailto:you@example.com" if you like; the default works.
    */
   pushContact: process.env.PUSH_CONTACT || 'mailto:ok-hunt@example.com',
+  /**
+   * Folder that may hold a custom logo (logo.png), turned into the app's
+   * icons at start-up. Not in git: see src/branding.ts and the README.
+   */
+  brandingDir: process.env.BRANDING_DIR ?? path.join(repoRoot, 'branding'),
+  /** Background behind the logo on home screen icons (CSS color). */
+  iconBackground: process.env.ICON_BACKGROUND || '#e4e3d3',
   migrationsDir: path.resolve(import.meta.dirname, '../migrations'),
 };

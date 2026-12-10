@@ -185,6 +185,28 @@ git pull && docker compose up -d --build
 
 Database migrations run automatically when the app starts.
 
+### Custom logo (optional, kept out of git)
+
+To use your own logo as the app icon (home screen, browser tab, sign-in
+screen), put **one** image named `logo.png` (or `.jpg`, `.webp`, `.svg`) in
+a folder called `branding` next to `docker-compose.yml`, then restart:
+
+```bash
+mkdir -p branding && cp /path/to/your-logo.png branding/logo.png
+docker compose up -d
+```
+
+The server makes every icon size from it when it starts. A plain white or
+gray box around the logo is removed automatically. The home screen icons
+get a khaki background; set `ICON_BACKGROUND=#23271d` (any color) in `.env`
+to change it. Delete the file and restart to go back to the built-in icon.
+Phones keep an installed app's icon: to see the new one, remove the app
+from the home screen and add it again.
+
+`branding/` is in `.gitignore`, so the logo never goes into this public
+repo. That matters for a logo you don't own (a team or school logo is a
+trademark): keep it on your own server for private use only.
+
 ### Useful commands
 
 | Do this | Command |

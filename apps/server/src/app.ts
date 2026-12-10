@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { brandingRoutes } from './branding';
 import fastifyCookie from '@fastify/cookie';
 import { ZodError } from 'zod';
 import type { Sql } from './db';
@@ -36,6 +37,8 @@ export interface AppOptions {
   push: PushDeps;
   /** Folder with the built web app, served at "/" when it exists. */
   webDistDir?: string;
+  /** Optional folder with a custom logo (see branding.ts) and its icon background. */
+  branding?: { dir?: string; background: string };
   logger?: boolean;
 }
 
@@ -96,6 +99,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.
+  // A custom logo (kept out of git) replaces the built-in icons.
+  if (opts.branding) await brandingRoutes(app, opts.branding.dir, opts.branding.background);
   if (opts.webDistDir && fs.existsSync(opts.webDistDir)) {
     await app.register(fastifyStatic, {
       root: opts.webDistDir,

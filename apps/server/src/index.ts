@@ -25,6 +25,7 @@ const app = await buildApp({
   forecast,
   push,
   webDistDir: config.webDistDir,
+  branding: { dir: config.brandingDir, background: config.iconBackground },
   logger: true,
 });
 

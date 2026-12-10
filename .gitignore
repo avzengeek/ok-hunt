@@ -5,3 +5,5 @@ dist/
 # Local runtime data (tile cache, photos) when running outside Docker
 data/
 backups/
+# Custom logo for the app icon, kept out of the public repo (see README)
+branding/
