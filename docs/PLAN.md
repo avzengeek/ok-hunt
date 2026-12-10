@@ -113,7 +113,20 @@ before anything is built). Radar was considered and left out.
    hour before sunset) with a small cone drawing and the fit; tapping one
    shows that hour on the map. The ~3 km grid limit is explained in the
    app (the info button on the wind strip).
-10. **Planning:** a **Tomorrow** screen: the best forecast of the three, who's
+10. ✅ **Planning:** **Menu > Tomorrow** (also Today) uses
+    `dayPlan()` in `packages/shared/src/plan.ts`: forecast scores best
+    first, sunrise / sunset / legal hours from the saved predictions, and
+    each booked sit (stand schedule) with the wind at sit time
+    (`sitTimes()` in wind.ts) and its fit. The server's `planAlerts.ts`
+    checks hourly; between 7 and 10 PM property time it sends each booked
+    hunter one "Tomorrow at ..." alert (topic `plan`, once per person per
+    day via `push_alerts_sent`). **Seasons** (migration 008, `/api/seasons`,
+    synced like everything else) are entered by users; `tallySeason()` in
+    `seasons.ts` counts harvests from the logs by keyword per hunter
+    (harvests gained an optional `hunter_id`, "Taken by"), with near / at /
+    over warnings. **Property notes** moved to their own sheet (Menu >
+    Property notes); they already sync to the phone, so they work offline.
+    Original brief: a **Tomorrow** screen: the best forecast of the three, who's
     booked where, each booked stand's wind (good / workable / bad) and cone,
     sunrise, sunset and legal hours; optional evening phone alert with the
     plan. **Season tracker:** seasons and limits you enter each year (they

@@ -10,9 +10,9 @@ It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 9 done** (wind map layer with a 48-hour slider, scent
-cones from stands and blinds). Next: the Tomorrow screen, season tracker and
-property notes (Milestone 10).
+**Status: Milestone 10 done** (Tomorrow screen with an evening plan alert,
+season and bag limit tracker, offline property notes). Next: blood trail
+helper and feeder / food plot log (Milestone 11).
 
 ---
 
@@ -243,6 +243,29 @@ Database migrations run automatically when the app starts.
   this is one wind for the whole ranch; it can't show wind bending around
   hills, timber or creek bottoms, or thermals at dawn and dusk. Check with a
   puffer bottle on stand.
+- **Tomorrow:** **Menu > Tomorrow** (or **Today**) puts the plan on one
+  screen: the three forecasts with the best one outlined, sunrise, sunset and
+  legal shooting hours, **who's booked where** with each stand's wind at
+  the sit (an hour after sunrise, an hour before sunset), its scent cone and
+  whether the wind suits it, and a warning if you're close to a bag limit.
+  **Book** opens the stand schedule. Legal hours are estimates from sunrise
+  and sunset (ducks: 30 minutes before sunrise to sunset; deer: 30 minutes
+  before to 30 minutes after); check the current ODWC regulations. To get it
+  as a phone alert the evening before (between 7 and 10 PM, only if you're
+  booked on a stand), turn on **Tomorrow's plan** in **Menu > Phone alerts**.
+- **Seasons and limits:** **Menu > Seasons and limits > Add a season**. Enter
+  each season from that year's ODWC regulations (name, species, dates, bag
+  limit per day or per season, any / bucks / does); nothing is built in,
+  because they change every year. Harvests are counted from the hunt logs
+  (every property) for each hunter, and a hunter one away from, at or over a
+  limit is marked. When a log has more than one hunter, pick **Taken by** on
+  each harvest so it counts for the right person. Counting goes by the words
+  in the harvest ("buck", "doe", "gobbler", "mallard"...), so name harvests
+  plainly. It's a helper, not your official record: keep using ODWC's
+  e-check.
+- **Property notes:** **Menu > Property notes** for gate codes, the
+  landowner's number and the rules. They're saved on every phone that has
+  synced, so they open with no signal; edits made with no signal sync later.
 - **Log a hunt:** tap the pin you hunted, then **Log a hunt**, or use **Menu >
   Hunt logs > New hunt log**. Fill in times, who hunted, and what you were
   after. **Fill from weather** looks up wind, temperature, pressure, clouds and
