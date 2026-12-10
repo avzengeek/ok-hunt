@@ -15,12 +15,13 @@ import { userRoutes } from './routes/users';
 import { huntLogRoutes } from './routes/huntLogs';
 import { weatherRoutes, type WeatherOptions } from './routes/weather';
 import { photoRoutes, type PhotoOptions } from './routes/photos';
-import { registerAuthHook } from './auth';
+import { registerAuthHook, requireAdmin } from './auth';
 import { predictionRoutes } from './routes/predictions';
 import { syncRoutes } from './routes/sync';
 import type { ForecastDeps } from './forecast/worker';
 import { trackRoutes } from './routes/tracks';
 import { standAssignmentRoutes } from './routes/standAssignments';
+import { collectHealth } from './monitor';
 import { pushRoutes } from './routes/push';
 import type { PushDeps } from './push';
 
@@ -67,6 +68,12 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.get('/api/health', async () => {
     await opts.sql`SELECT 1`;
     return { ok: true, time: new Date().toISOString() };
+  });
+
+  // Admins: backups, disk space, forecasts (see monitor.ts).
+  app.get('/api/admin/health', async (req) => {
+    requireAdmin(req);
+    return collectHealth(opts.sql, opts.photos.dir);
   });
 
   await propertyRoutes(app, opts.sql);

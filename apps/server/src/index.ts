@@ -5,6 +5,7 @@ import { runMigrations } from './migrate';
 import { ensureOwnerUser } from './users';
 import { buildApp } from './app';
 import { loadPredictorConfig, startForecastWorker } from './forecast/worker';
+import { startMonitor } from './monitor';
 
 const sql = connect(config.databaseUrl);
 
@@ -12,7 +13,7 @@ const applied = await runMigrations(sql);
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
 await ensureOwnerUser(sql);
 
-// Duck forecast settings: defaults + optional JSON file (see README).
+// Forecast settings: defaults + optional JSON file (see README).
 const forecast = { fetchFn: fetch, ...loadPredictorConfig(config.predictorConfigPath) };
 const push = { contact: config.pushContact };
 
@@ -28,11 +29,14 @@ const app = await buildApp({
 
 await app.listen({ port: config.port, host: config.host });
 const stopWorker = config.forecastWorker ? startForecastWorker(sql, forecast, push, app.log) : () => {};
+// Hourly health check; alerts admins' phones about backups, disk, forecasts.
+const stopMonitor = startMonitor(sql, push, config.photosDir, app.log);
 
 // Docker sends SIGTERM on `docker compose down`; close cleanly.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     stopWorker();
+    stopMonitor();
     await app.close();
     await sql.end();
     process.exit(0);

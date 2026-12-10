@@ -18,6 +18,8 @@ import { loadPredictorConfig } from '../src/forecast/worker';
 import { backfillDayScores } from '../src/forecast/learning';
 import { forgetCachedKeys, type PushDeps } from '../src/push';
 import { sendGreatDayAlerts } from '../src/forecast/alerts';
+import { alertAdmins, collectHealth } from '../src/monitor';
+import { hashToken } from '../src/auth';
 import type { DayForecast } from '@ok-hunt/shared';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -987,6 +989,60 @@ describe.skipIf(!url)('API', () => {
     it('turns alerts off', async () => {
       await api({ method: 'DELETE', url: '/api/push/subscription', payload: { endpoint: 'https://push.example/kai-phone' } });
       expect((await api({ method: 'POST', url: '/api/push/test' })).json()).toEqual({ sent: 0, failed: 0, removed: 0 });
+    });
+  });
+
+  // ------------------------------------------------------------------ server health
+  describe('server health', () => {
+    const backup = (hoursAgo: number, ok = true, message = 'Restore test passed.') => sql`
+      INSERT INTO backup_runs (started_at, ok, verified, file, db_bytes, photo_files, disk_free_bytes, disk_total_bytes, message)
+      VALUES (now() - ${hoursAgo} * interval '1 hour', ${ok}, ${ok}, 'db/db-x.dump', 12345, 3, 50e9, 100e9, ${message})`;
+    const kinds = async () => (await api({ method: 'GET', url: '/api/admin/health' })).json().problems.map((p: { kind: string }) => p.kind);
+
+    it('is for admins only', async () => {
+      // Logging in is rate-limited by now (an earlier test), so make the
+      // member's session directly.
+      const user = (await api({ method: 'POST', url: '/api/users', payload: { username: 'cody', display_name: 'Cody', password: 'deer camp 2026' } })).json();
+      const cody = randomUUID();
+      await sql`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (${hashToken(cody)}, ${user.id}, now() + interval '1 day')`;
+      expect((await api({ method: 'GET', url: '/api/admin/health', cookies: { okhunt_session: cody } })).statusCode).toBe(403);
+    });
+
+    it('says when no backup has run, then when one is late or failed', async () => {
+      expect(await kinds()).toContain('backup_none');
+      await backup(2);
+      const h = (await api({ method: 'GET', url: '/api/admin/health' })).json();
+      expect(h.problems.map((p: { kind: string }) => p.kind)).not.toContain('backup_none');
+      expect(h.backup.last).toMatchObject({ ok: true, verified: true, file: 'db/db-x.dump', db_bytes: 12345 });
+      expect(h.backup.disk).toEqual({ free_bytes: 50e9, total_bytes: 100e9 });
+      expect(h.counts.users).toBeGreaterThan(0);
+      expect(h.data_disk.total_bytes).toBeGreaterThan(0);
+
+      await sql`DELETE FROM backup_runs`;
+      await backup(40);
+      expect(await kinds()).toContain('backup_old');
+      await backup(1, false, 'Failed while dumping the database.');
+      const failed = (await api({ method: 'GET', url: '/api/admin/health' })).json().problems.find((p: { kind: string }) => p.kind === 'backup_failed');
+      expect(failed.text).toMatch(/Failed while dumping the database/);
+    });
+
+    it('notices forecasts that stopped updating', async () => {
+      const h = await collectHealth(sql, os.tmpdir(), new Date(Date.now() + 10 * 3600_000));
+      expect(h.problems.find((p) => p.kind === 'forecast_stale')?.text).toContain('Test Ranch');
+      const now = await collectHealth(sql, os.tmpdir());
+      expect(now.problems.map((p) => p.kind)).not.toContain('forecast_stale');
+    });
+
+    it("alerts admins' phones once a day per problem", async () => {
+      await api({ method: 'PUT', url: '/api/push/subscription', payload: { endpoint: 'https://push.example/admin-phone', keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } } });
+      const problems = [{ kind: 'backup_old', text: 'No backup for 40 hours.' }];
+      const before = pushed.length;
+      expect(await alertAdmins(sql, push, problems, '2026-12-10')).toEqual(['backup_old']);
+      expect(pushed.at(-1)!.msg).toMatchObject({ title: 'OK Hunt server needs attention', body: 'No backup for 40 hours.' });
+      expect(await alertAdmins(sql, push, problems, '2026-12-10')).toEqual([]);
+      expect(await alertAdmins(sql, push, problems, '2026-12-11')).toEqual(['backup_old']);
+      expect(pushed).toHaveLength(before + 2);
+      await api({ method: 'DELETE', url: '/api/push/subscription', payload: { endpoint: 'https://push.example/admin-phone' } });
     });
   });
 
