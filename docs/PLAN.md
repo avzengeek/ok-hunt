@@ -134,12 +134,12 @@ before anything is built). Radar was considered and left out.
     logs per hunter and season, with a warning near a limit. **Property
     notes:** gate codes, rules, "don't drive the north pasture when wet",
     saved on the phone for no-signal use.
-11. **Field tools:** **blood trail helper**: while recording a track, one tap
+11. *(Not planned for now.)* **Field tools:** **blood trail helper**: while recording a track, one tap
     drops "shot from", "first blood", "last blood" and "recovered" markers,
     with the distance between them. **Feeder and food plot log**: fills,
     battery changes, plantings; a reminder when a feeder is probably empty
     (from its capacity and how fast it emptied before).
-12. **Smarter:** **trail camera patterns** (charts from tagged pictures:
+12. *(Not planned for now.)* **Smarter:** **trail camera patterns** (charts from tagged pictures:
     which hours, which cameras, before / after fronts). **Deer and fish
     learning** from hunt logs, like ducks (best after a season of logs).
     **eBird** recent duck sightings near the ranch (optional; needs your free

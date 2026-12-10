@@ -10,9 +10,10 @@ It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 10 done** (Tomorrow screen with an evening plan alert,
-season and bag limit tracker, offline property notes). Next: blood trail
-helper and feeder / food plot log (Milestone 11).
+**Status: done through Milestone 10** (Tomorrow screen with an evening plan
+alert, season and bag limit tracker, offline property notes; properties can
+be several separate fields). Milestones 11 and 12 in `docs/PLAN.md` are
+ideas for later, not planned.
 
 ---
 
