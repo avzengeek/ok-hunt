@@ -41,6 +41,7 @@ import { newId, nowIso } from '../ids';
 import * as store from '../offline/store';
 import { Sheet } from './Sheet';
 import { Photos } from './Photos';
+import { Chips, Choice } from './Choice';
 
 interface Props {
   /** An existing log, or null for a new one. */
@@ -84,41 +85,6 @@ const NO_WATERFOWL: WaterfowlDetails = {
 const FLIGHT_LABEL: Record<(typeof FLIGHT_LEVELS)[number], string> = { none: 'None', low: 'Low', medium: 'Med', high: 'High' };
 const DECOY_LABEL: Record<(typeof WORKED_DECOYS)[number], string> = { no: 'No', some: 'Some', yes: 'Yes' };
 const SEX_LABEL: Record<(typeof HARVEST_SEXES)[number], string> = { male: 'Male', female: 'Female', unknown: 'Unknown' };
-
-/** Buttons where one (or no) option is chosen. Tapping the chosen one clears it. */
-function Choice<T extends string>({ label, options, value, onChange }: {
-  label: string; options: { key: T; label: string }[]; value: T | null; onChange: (v: T | null) => void;
-}) {
-  return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.key} type="button" role="radio" aria-checked={value === o.key} className={value === o.key ? 'on' : ''}
-          onClick={() => onChange(value === o.key ? null : o.key)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Buttons where any number of options can be on. */
-function Chips({ label, options, value, onChange }: {
-  label: string; options: readonly { key: string; label: string }[]; value: string[]; onChange: (v: string[]) => void;
-}) {
-  return (
-    <div className="chips" role="group" aria-label={label}>
-      {options.map((o) => {
-        const on = value.includes(o.key);
-        return (
-          <button key={o.key} type="button" aria-pressed={on} className={on ? 'on' : ''}
-            onClick={() => onChange(on ? value.filter((k) => k !== o.key) : [...value, o.key])}>
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPinId, me, onSaved, onDeleted, onToast, onClose }: Props) {
   const [id] = useState(() => log?.id ?? newId());
