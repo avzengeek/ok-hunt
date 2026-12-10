@@ -2,7 +2,7 @@
 // shooting hours and the blinds that suit the wind.
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { Prediction, Property } from '@ok-hunt/shared';
+import { FACTOR_NAMES, type Prediction, type Property } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
 import { ago, clock, dayName, todayIn } from './forecastText';
 
@@ -84,6 +84,9 @@ export function ForecastSheet({ property, prediction, cached, refreshing, onRefr
                   ) : (
                     <p className="hint">No strong signals either way: an average day.</p>
                   )}
+                  {d.base_score !== undefined && d.base_score !== d.score && (
+                    <p className="hint">Weather rules alone: {d.base_score}. Your hunt logs make it {d.score}.</p>
+                  )}
 
                   <h4>When</h4>
                   <dl className="windows">
@@ -118,11 +121,53 @@ export function ForecastSheet({ property, prediction, cached, refreshing, onRefr
         })}
       </ul>
 
+      {prediction && <LearningNote learning={prediction.learning} />}
+
       <p className="hint fine-print">
         The score is a rough guide from the weather, not a promise. Shooting hours are estimated as 30 minutes
         before sunrise to sunset; confirm seasons, hours and limits with the Oklahoma Department of Wildlife
         Conservation. Weather data by Open-Meteo.com.
       </p>
     </Sheet>
+  );
+}
+
+/** What the forecast has learned from this property's duck hunt logs. */
+function LearningNote({ learning }: { learning?: Prediction['learning'] }) {
+  // A forecast saved on the phone by an older version has no learning info.
+  if (!learning) return null;
+  return (
+    <section className="learning">
+      <h4>Learning from your hunts</h4>
+      {learning.hunts === 0 ? (
+        <p className="hint">
+          Log your duck hunts (how much the birds flew, and how many you saw) and the forecast will learn how this
+          property responds to the weather. It starts small and grows as you log more.
+        </p>
+      ) : (
+        <>
+          <p className="hint">
+            {learning.hunts} logged hunt{learning.hunts === 1 ? '' : 's'} so far.{' '}
+            {learning.overall
+              ? `They run ${learning.overall > 0 ? 'better' : 'worse'} than the weather rules expect, so every day gets ${signed(learning.overall)}.`
+              : 'Overall they match the weather rules.'}
+          </p>
+          {learning.factors.length > 0 && (
+            <ul className="factors">
+              {learning.factors.map((f) => (
+                <li key={f.key}>
+                  <span className={f.adjust >= 0 ? 'pts up' : 'pts down'}>{signed(f.adjust)}</span>
+                  <span>On {FACTOR_NAMES[f.key] ?? f.key} ({f.hunts} hunts)</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="hint">
+            Each change is held back until there are enough hunts to trust it, and capped, so a few unusual days
+            can’t take over.
+          </p>
+        </>
+      )}
+    </section>
   );
 }

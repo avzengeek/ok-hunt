@@ -471,3 +471,7 @@ select.field-select {
 /* While recording, sheets stop short of the recording bar so it never
    covers a sheet's close button. */
 .app.recording .sheet { max-height: calc(100% - env(safe-area-inset-top) - 140px); }
+
+/* Milestone 6: what the forecast learned from hunt logs. */
+.learning { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+.learning h4 { margin: 0 0 6px; }

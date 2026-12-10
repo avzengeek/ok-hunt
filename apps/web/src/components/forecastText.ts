@@ -15,6 +15,7 @@ export const FACTOR_SHORT: Record<string, string> = {
   local_ice: 'Ice risk',
   bluebird: 'Bluebird',
   full_moon: 'Bright moon',
+  your_logs: 'Your logs',
 };
 
 /** "Today", "Tomorrow", or "Sat, Dec 12". */
