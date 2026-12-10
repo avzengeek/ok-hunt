@@ -29,7 +29,15 @@ import {
   type BoundaryGeometry,
   type Pin,
   type Position,
+  type TrackKind,
 } from '@ok-hunt/shared';
+
+/** A saved GPS track, as the map needs it. */
+export interface MapTrack {
+  id: string;
+  kind: TrackKind;
+  coordinates: Position[];
+}
 
 interface Props {
   baseLayerId: string;
@@ -40,6 +48,11 @@ interface Props {
   /** Corners of a boundary being drawn, or null when not drawing. */
   draft: Position[] | null;
   selectedPinId: string | null;
+  /** Saved GPS tracks to draw (empty when they're switched off). */
+  tracks: MapTrack[];
+  selectedTrackId: string | null;
+  /** The track being recorded right now, or null. */
+  liveTrack: Position[] | null;
   onPinClick: (pin: Pin) => void;
   onMapClick: (lngLat: Position) => void;
   onReady: (map: MapLibreMap) => void;
@@ -82,6 +95,8 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
   }
   sources.boundary = { type: 'geojson', data: EMPTY };
   sources.draft = { type: 'geojson', data: EMPTY };
+  sources.tracks = { type: 'geojson', data: EMPTY };
+  sources.live = { type: 'geojson', data: EMPTY };
 
   return {
     version: 8,
@@ -102,6 +117,16 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
         minzoom: o.minzoom,
         layout: { visibility: overlayIds.includes(o.id) ? ('visible' as const) : ('none' as const) },
       })),
+      // GPS tracks, under the boundary and pins. White with a dark casing
+      // (readable on imagery and topo); blood trails in red, because that's
+      // what they are. The selected one is thicker.
+      { id: 'tracks-casing', type: 'line', source: 'tracks', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#1f2a24', 'line-opacity': 0.5, 'line-width': ['case', ['get', 'selected'], 7, 4.5] } },
+      { id: 'tracks-line', type: 'line', source: 'tracks', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', ['get', 'kind'], 'blood_trail', '#e03131', '#ffffff'],
+          'line-width': ['case', ['get', 'selected'], 4, 2],
+        } },
       // Property boundary: a single blaze-orange line (hunter orange is the
       // app's only accent color) with a thin dark casing so it reads over both
       // green imagery and pale topo maps. No fill: keep the imagery clear.
@@ -110,6 +135,9 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
       // Boundary being drawn: white dashes and white corner dots.
       { id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.12 } },
       { id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', '$type', 'Point'], paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+      // The track being recorded: orange (the "something is happening" color), dashed.
+      { id: 'live-casing', type: 'line', source: 'live', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1f2a24', 'line-width': 7, 'line-opacity': 0.5 } },
+      { id: 'live-line', type: 'line', source: 'live', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff6a13', 'line-width': 4 } },
       { id: 'draft-points', type: 'circle', source: 'draft', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2a24', 'circle-stroke-width': 2 } },
     ],
   };
@@ -212,6 +240,29 @@ export function MapView(props: Props) {
     if (!map || !loaded) return;
     (map.getSource('draft') as GeoJSONSource).setData(props.draft ? draftFeatures(props.draft) : EMPTY);
   }, [props.draft, loaded]);
+
+  // 2c'. GPS tracks.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource('tracks') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: props.tracks.map((t) => ({
+        type: 'Feature',
+        properties: { id: t.id, kind: t.kind, selected: t.id === props.selectedTrackId },
+        geometry: { type: 'LineString', coordinates: t.coordinates },
+      })),
+    });
+  }, [props.tracks, props.selectedTrackId, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    const live = props.liveTrack;
+    (map.getSource('live') as GeoJSONSource).setData(
+      live && live.length >= 2 ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: live } } : EMPTY,
+    );
+  }, [props.liveTrack, loaded]);
 
   // 2d. Pins as HTML markers. HTML (instead of a map symbol layer) makes it
   // easy to use SVG icons and big tap targets. Fine for hundreds of pins.
