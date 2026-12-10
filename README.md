@@ -10,8 +10,8 @@ It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 5 of 7 done** (extras: trail cams, GPS tracks, stand
-schedule, alerts). Next: the duck forecast learns from your own hunt logs.
+**Status: Milestone 6 of 8 done** (the duck forecast learns from your hunt
+logs). Next: deer and fish forecasts.
 
 ---
 
@@ -281,6 +281,18 @@ Database migrations run automatically when the app starts.
   its own keys and sends through Apple's and Google's standard notification
   service, which every phone already uses; the message is encrypted so only
   your phone can read it.
+- **The forecast learns from your duck hunts:** every hunt log with duck
+  details (how much the birds flew at first light, mid-morning and
+  afternoon, and how many ducks you saw) is compared with what the forecast
+  said that day. If your hunts keep beating or trailing it, or certain
+  conditions (north winds, bluebird days...) work better or worse on your
+  property than the general rules say, future days are nudged to match. A
+  day's **Why** list then has a **Your hunt logs** line, with the score from
+  the weather rules alone next to it, and the bottom of the forecast shows
+  everything your logs changed. With a few hunts the effect is small; it
+  grows over a season and is capped at 2 points. Ducks shot don't count
+  (that's shooting, not birds), and several people logging the same morning
+  count as one day.
 - **Updates:** after the server is updated, phones pick up the new version the
   next time the app is opened (sometimes it takes a second open).
 
@@ -305,6 +317,10 @@ touching code:
    ```bash
    docker compose up -d
    ```
+
+To switch off learning from hunt logs: `{ "learning": { "enabled": false } }`.
+`learning.priorHunts` sets how cautious it is (higher = needs more hunts
+before it changes much).
 
 Changes apply from the next forecast update. Misspelled settings, or values
 of the wrong kind, are ignored and keep the default, so a typo can't break

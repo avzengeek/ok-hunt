@@ -57,9 +57,29 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
    day, double bookings warned about rather than refused, so offline edits
    are never lost), and "great duck day" phone alerts through Web Push with
    the server's own VAPID keys (`web-push` library, no account or API key).
-6. **Duck predictor v2:** blend in our own hunt log results, and show how much
-   they influence the score.
-7. **Ops:** automated DB + photo backups with a tested restore, monitoring,
+6. ✅ **Duck predictor v2:** each logged duck hunt gets a 1–10 outcome (flight
+   levels, first light double, and ducks seen on a log scale; harvest left
+   out). The server keeps each day's rules-only score (`day_scores`; older
+   hunted days rebuilt from Open-Meteo's past weather) and learns an overall
+   offset plus per-factor offsets, shrunk toward zero (`priorHunts`) and
+   capped (±1 per factor, ±2 total). Applied at read time and to alerts,
+   shown as a "Your hunt logs" factor with the rules-only score beside it.
+   Known limitation: factors that usually come together (north wind + good
+   breeze) can both take credit for one pattern; the total cap limits it.
+7. **Deer and fish forecasts** (planned Dec 2026, decisions made): same engine
+   style, tabs Ducks / Deer / Fish, an alert switch per forecast.
+   - Deer: rut phase by date (Oklahoma peak about mid-November; confirm
+     dates with ODWC before building), fronts and temperature drops, warm
+     spells, pressure, wind speed, rain, dawn/dusk windows (midday better in
+     the rut), stand picks from each stand's good winds, **moon on** at low
+     weight.
+   - Fish: tuned for **largemouth bass** (crappie and catfish notes in the
+     reasons); water temperature estimated from the past week's air,
+     pre-front falling pressure, post-front bluebird, clouds, wind,
+     **solunar periods on** at low weight; best-hours windows by season.
+   - Hunt logs: a Fishing species with catch and water temperature, and
+     deer seen / bucks seen counts, so learning can cover all three later.
+8. **Ops:** automated DB + photo backups with a tested restore, monitoring,
    fresh-server README.
 
 ## Duck predictor (summary, built in M3)
