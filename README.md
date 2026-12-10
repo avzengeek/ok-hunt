@@ -239,6 +239,19 @@ trademark): keep it on your own server for private use only.
 - **Draw its boundary:** property menu (top left), then **Edit property**, then
   **Draw boundary**. Tap each corner, then **Finish**. Acreage is calculated
   for you.
+- **Fields that don't touch:** a property can be several separate pieces.
+  In **Edit property > Boundary**, tap **Add a piece** and draw the next
+  field. Each piece is listed by where it is ("Main piece", "Piece 0.4 mi
+  east") with its acres and a **Remove** button. Pieces drawn touching or
+  overlapping are joined into one when saved. The forecast still uses one
+  spot on the property (fine for fields a few miles apart), and **Download for offline** covers every
+  piece.
+- **Already made each field its own property?** Open the one to keep, then
+  **Edit property > Combine with another property**, pick the other, and
+  tap **Combine**. Its boundary becomes more pieces of this property, and
+  its pins, hunt logs, tracks, photos and stand bookings move over; then it's
+  removed. Needs signal. Repeat for each field. Afterwards, download the
+  offline map again so it covers all the pieces.
 - **Add a pin:** tap **Add pin**, move the map so the crosshair is on the spot,
   then **Place pin**, or **Use GPS** to drop it where you're standing. Pick a
   type and a name. For blinds, also pick the **good wind directions**: the

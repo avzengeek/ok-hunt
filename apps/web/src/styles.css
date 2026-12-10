@@ -628,3 +628,8 @@ select.field-select {
   font-size: 1.15rem; line-height: 1.5;
   padding: 12px; background: var(--well); border-radius: var(--radius);
 }
+
+/* Boundary pieces in Edit property: name and acres left, Remove right. */
+.pieces li.list-row { border-bottom: 1px solid var(--line); }
+.pieces li.list-row:last-child { border-bottom: 0; }
+.pieces .list-main { flex: 1; }

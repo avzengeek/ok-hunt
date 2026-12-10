@@ -21,8 +21,11 @@ import {
   type User,
   type WindForecast,
   upcomingHours,
+  addBoundaryPiece,
+  removeBoundaryPiece,
+  type BoundaryGeometry,
 } from '@ok-hunt/shared';
-import { api } from './api';
+import { api, NetworkError } from './api';
 import * as store from './offline/store';
 import { clearRejected, getStatus, startAutoSync, sync } from './offline/sync';
 import { useDataVersion, useSyncStatus } from './offline/hooks';
@@ -56,7 +59,8 @@ type Mode =
   | { kind: 'browse' }
   | { kind: 'place-pin' }
   | { kind: 'move-pin'; draft: PinDraft }
-  | { kind: 'draw-boundary'; points: Position[] };
+  // add: drawing one more piece of the boundary (true) or a whole new one.
+  | { kind: 'draw-boundary'; points: Position[]; add: boolean };
 
 // Small "remember my choice" helpers (localStorage survives app restarts).
 const remember = (key: string, value: string) => localStorage.setItem(`okhunt.${key}`, value);
@@ -478,13 +482,38 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     try {
       // A GeoJSON polygon ring must end where it starts.
       const ring = [...points, points[0]];
-      const record = await store.saveProperty(property.id, propertyInput(property, { boundary: { type: 'Polygon', coordinates: [ring] } }));
+      const add = mode.kind === 'draw-boundary' && mode.add;
+      const boundary: BoundaryGeometry = add ? addBoundaryPiece(property.boundary, ring) : { type: 'Polygon', coordinates: [ring] };
+      const record = await store.saveProperty(property.id, propertyInput(property, { boundary }));
       setMode({ kind: 'browse' });
-      showToast(`Boundary saved. ${record.acres?.toLocaleString()} acres.`);
+      showToast(add ? `Piece added. ${record.acres?.toLocaleString()} acres in all.` : `Boundary saved. ${record.acres?.toLocaleString()} acres.`);
     } catch (err) {
       showToast((err as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function removePiece(index: number) {
+    if (!property) return;
+    try {
+      const record = await store.saveProperty(property.id, propertyInput(property, { boundary: removeBoundaryPiece(property.boundary, index) }));
+      showToast(record.boundary ? `Piece removed. ${record.acres?.toLocaleString()} acres left.` : 'Boundary removed.');
+    } catch (err) {
+      showToast(`Save failed: ${(err as Error).message}`);
+    }
+  }
+
+  /** Combine: done on the server in one step, then sync brings the moved records. */
+  async function mergeProperty(fromId: string) {
+    if (!property) return;
+    try {
+      if (syncStatus.pending) await sync(); // send this phone's edits first
+      await api.mergeProperty(property.id, fromId);
+      await sync();
+      showToast('Combined. Everything is on this property now.');
+    } catch (err) {
+      showToast(err instanceof NetworkError ? 'Combining needs signal. Try again when you have some.' : `Combine failed: ${(err as Error).message}`);
     }
   }
 
@@ -562,7 +591,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
   // ---- Map clicks depend on the mode ----
   function onMapClick(lngLat: Position) {
-    if (mode.kind === 'draw-boundary') setMode({ kind: 'draw-boundary', points: [...mode.points, lngLat] });
+    if (mode.kind === 'draw-boundary') setMode({ ...mode, points: [...mode.points, lngLat] });
   }
 
   const draft = mode.kind === 'draw-boundary' ? mode.points : null;
@@ -719,9 +748,9 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
           {mode.kind === 'draw-boundary' && (
             <>
-              <p className="mode-hint">Tap each corner of the property. {mode.points.length} so far.</p>
+              <p className="mode-hint">Tap each corner of {mode.add ? 'the new piece' : 'the property'}. {mode.points.length} so far.</p>
               <button type="button" className="btn" onClick={() => setMode({ kind: 'browse' })}>Cancel</button>
-              <button type="button" className="btn" disabled={!mode.points.length} onClick={() => setMode({ kind: 'draw-boundary', points: mode.points.slice(0, -1) })}>
+              <button type="button" className="btn" disabled={!mode.points.length} onClick={() => setMode({ ...mode, points: mode.points.slice(0, -1) })}>
                 <Undo2 size={20} aria-hidden /> Undo
               </button>
               <button type="button" className="btn primary" disabled={mode.points.length < 3 || saving} onClick={() => finishBoundary(mode.points)}>
@@ -782,10 +811,13 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           property={propertySheet === 'edit' ? property ?? null : null}
           saving={saving}
           onSave={saveProperty}
-          onDrawBoundary={() => {
+          onDrawBoundary={(add) => {
             setPropertySheet(null);
-            setMode({ kind: 'draw-boundary', points: [] });
+            setMode({ kind: 'draw-boundary', points: [], add });
           }}
+          onRemovePiece={removePiece}
+          others={properties.filter((p) => p.id !== property?.id)}
+          onMerge={mergeProperty}
           onDelete={deleteProperty}
           onToast={showToast}
           onClose={() => setPropertySheet(null)}

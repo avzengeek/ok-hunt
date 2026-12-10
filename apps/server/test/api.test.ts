@@ -1011,6 +1011,76 @@ describe.skipIf(!url)('API', () => {
   });
 
   // ------------------------------------------------------------------ server health
+  describe('properties in several pieces', () => {
+    // Boxes 0.01° wide; `box(x)` starts at longitude -97.2 + x.
+    const box = (x: number, y = 0) => [[
+      [-97.2 + x, 36.2 + y], [-97.19 + x, 36.2 + y], [-97.19 + x, 36.21 + y], [-97.2 + x, 36.21 + y], [-97.2 + x, 36.2 + y],
+    ]];
+    // Every property made here is deleted afterwards: the health check
+    // expects each property with a boundary to have a forecast.
+    const made: string[] = [];
+    const put = (id: string, name: string, boundary: unknown, when = '2026-03-01T00:00:00Z') => {
+      made.push(id);
+      return api({ method: 'PUT', url: `/api/properties/${id}`, payload: { name, boundary, updated_at: at(when) } });
+    };
+    afterAll(async () => {
+      for (const id of made) await api({ method: 'DELETE', url: `/api/properties/${id}`, payload: { deleted_at: at('2026-06-01T00:00:00Z') } });
+    });
+
+    it('keeps separate fields as separate pieces, and joins pieces that share an edge', async () => {
+      const id = randomUUID();
+      // Two fields with a gap between them.
+      let res = await put(id, 'Split', { type: 'MultiPolygon', coordinates: [box(0), box(0.02)] });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().record.boundary.coordinates).toHaveLength(2);
+      const acresOne = (await put(randomUUID(), 'One', { type: 'Polygon', coordinates: box(0) })).json().record.acres;
+      expect(res.json().record.acres).toBeCloseTo(acresOne * 2, 0);
+      // A third field right next to the first (shared edge) becomes part of it.
+      res = await put(id, 'Split', { type: 'MultiPolygon', coordinates: [box(0), box(0.02), box(0.01)] }, '2026-03-02T00:00:00Z');
+      expect(res.statusCode).toBe(200);
+      expect(res.json().record.boundary.coordinates).toHaveLength(1);
+      expect(res.json().record.acres).toBeCloseTo(acresOne * 3, 0);
+    });
+
+    it('still rejects a piece whose own lines cross, naming the piece', async () => {
+      const res = await put(randomUUID(), 'Bad', { type: 'MultiPolygon', coordinates: [box(0), bowTie.coordinates] });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toMatch(/piece 2/);
+    });
+
+    it('combines two properties: boundary, pins, logs, bookings move; the other is deleted', async () => {
+      const home = randomUUID(), field = randomUUID();
+      await put(home, 'Home', { type: 'Polygon', coordinates: box(0, 0.1) });
+      await put(field, 'East field', { type: 'Polygon', coordinates: box(0.03, 0.1) });
+      const pin = randomUUID(), log = randomUUID(), booking = randomUUID();
+      await api({ method: 'PUT', url: `/api/pins/${pin}`, payload: {
+        property_id: field, type: 'stand', name: 'East stand',
+        geom: { type: 'Point', coordinates: [-97.165, 36.305] }, updated_at: at('2026-03-01T00:00:00Z') } });
+      await api({ method: 'PUT', url: `/api/hunt-logs/${log}`, payload: {
+        property_id: field, pin_id: pin, hunt_date: '2026-03-01', updated_at: at('2026-03-01T00:00:00Z') } });
+      const me = (await api({ method: 'GET', url: '/api/auth/status' })).json().user.id;
+      await api({ method: 'PUT', url: `/api/stand-assignments/${booking}`, payload: {
+        pin_id: pin, user_id: me, hunt_date: '2026-03-05', updated_at: at('2026-03-01T00:00:00Z') } });
+      const seqBefore = (await api({ method: 'GET', url: '/api/sync?since=0' })).json().seq;
+
+      expect((await api({ method: 'POST', url: `/api/properties/${home}/merge`, payload: { from_id: home } })).statusCode).toBe(400);
+      const res = await api({ method: 'POST', url: `/api/properties/${home}/merge`, payload: { from_id: field } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().record.boundary.coordinates).toHaveLength(2);
+
+      // Phones see every moved record in their next sync.
+      const changes = (await api({ method: 'GET', url: `/api/sync?since=${seqBefore}` })).json();
+      expect(changes.pins.find((p: { id: string }) => p.id === pin).property_id).toBe(home);
+      expect(changes.hunt_logs.find((l: { id: string }) => l.id === log).property_id).toBe(home);
+      expect(changes.stand_assignments.find((a: { id: string }) => a.id === booking).property_id).toBe(home);
+      expect(changes.properties.find((p: { id: string }) => p.id === field).deleted_at).toBeTruthy();
+      // The pin was moved, not deleted with its old property.
+      expect(changes.pins.find((p: { id: string }) => p.id === pin).deleted_at).toBeNull();
+      // Combining with a deleted property is refused.
+      expect((await api({ method: 'POST', url: `/api/properties/${home}/merge`, payload: { from_id: field } })).statusCode).toBe(404);
+    });
+  });
+
   describe('planning: seasons, harvest hunters, tomorrow\'s plan', () => {
     it('stores seasons and sends them to phones', async () => {
       const id = randomUUID();

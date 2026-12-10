@@ -22,7 +22,68 @@ export interface MultiPolygonGeometry {
 
 export type BoundaryGeometry = PolygonGeometry | MultiPolygonGeometry;
 
-// ---- Area on the phone (for offline use) ----
+// ---- Boundary pieces ----
+// A property's boundary can be several separate pieces (fields that don't
+// touch). GeoJSON calls one piece a Polygon and several a MultiPolygon; the
+// database always stores a MultiPolygon. These helpers let the app think in
+// "pieces" without caring which of the two it has.
+
+/** The boundary as a list of pieces; each piece is [outer ring, ...holes]. */
+export function boundaryPieces(b: BoundaryGeometry | null): Position[][][] {
+  if (!b) return [];
+  return b.type === 'Polygon' ? [b.coordinates] : b.coordinates;
+}
+
+/** The boundary with one more piece (a closed ring) added. */
+export function addBoundaryPiece(b: BoundaryGeometry | null, ring: Position[]): BoundaryGeometry {
+  const pieces = boundaryPieces(b);
+  return pieces.length
+    ? { type: 'MultiPolygon', coordinates: [...pieces, [ring]] }
+    : { type: 'Polygon', coordinates: [ring] };
+}
+
+/** The boundary without piece number `index` (0-based); null when none are left. */
+export function removeBoundaryPiece(b: BoundaryGeometry | null, index: number): BoundaryGeometry | null {
+  const pieces = boundaryPieces(b).filter((_, i) => i !== index);
+  if (!pieces.length) return null;
+  return pieces.length === 1 ? { type: 'Polygon', coordinates: pieces[0] } : { type: 'MultiPolygon', coordinates: pieces };
+}
+
+/** A rough middle of a piece (average of its outer corners); fine for labels. */
+function pieceMiddle(piece: Position[][]): Position {
+  const ring = piece[0].slice(0, -1); // the last corner repeats the first
+  return [ring.reduce((s, p) => s + p[0], 0) / ring.length, ring.reduce((s, p) => s + p[1], 0) / ring.length];
+}
+
+const DIRECTIONS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+
+/**
+ * A name for each piece that says where it is, so people can tell them
+ * apart: the biggest is "Main piece", the others "Piece 0.4 mi east".
+ */
+export function pieceNames(b: BoundaryGeometry | null): string[] {
+  const pieces = boundaryPieces(b);
+  if (pieces.length < 2) return pieces.map(() => 'Main piece');
+  const acres = pieces.map(pieceAcres);
+  const main = acres.indexOf(Math.max(...acres));
+  const [mx, my] = pieceMiddle(pieces[main]);
+  return pieces.map((piece, i) => {
+    if (i === main) return 'Main piece';
+    const [x, y] = pieceMiddle(piece);
+    // East-west degrees shrink toward the poles, hence the cosine.
+    const angle = Math.atan2((x - mx) * Math.cos((my * Math.PI) / 180), y - my); // 0 = north, clockwise
+    const dir = DIRECTIONS[Math.round(((angle * 180) / Math.PI + 360) / 45) % 8];
+    const miles = distanceM([mx, my], [x, y]) / 1609.344;
+    return `Piece ${miles < 0.1 ? 'next to it' : `${miles.toFixed(1)} mi`} ${dir}`.replace('next to it ' + dir, `just ${dir}`);
+  });
+}
+
+/** Acres of one piece. */
+export function pieceAcres(piece: Position[][]): number {
+  return boundaryAcres({ type: 'Polygon', coordinates: piece });
+}
+
+
 // The server computes acres with PostGIS; this gives nearly the same answer
 // (within about half a percent) on the phone, so a boundary drawn with no
 // signal still shows its size. Spherical-Earth formula, the same one used by

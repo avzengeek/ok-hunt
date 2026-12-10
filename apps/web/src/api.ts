@@ -86,6 +86,9 @@ export const api = {
   saveProperty: (id: string, input: PropertyInput) =>
     request<WriteResult<Property>>('PUT', `/api/properties/${id}`, input),
   deleteProperty: (id: string) => request<WriteResult<Property>>('DELETE', `/api/properties/${id}`, deleted()),
+  /** Move everything from property fromId into id (online only). */
+  mergeProperty: (id: string, fromId: string) =>
+    request<WriteResult<Property>>('POST', `/api/properties/${id}/merge`, { from_id: fromId }),
 
   listPins: (propertyId: string) => request<Pin[]>('GET', `/api/pins?property_id=${propertyId}`),
   savePin: (id: string, input: PinInput) => request<WriteResult<Pin>>('PUT', `/api/pins/${id}`, input),

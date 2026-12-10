@@ -10,7 +10,7 @@
 // (sw/sw.js) checks before the network. Only sources whose terms allow
 // keeping copies are downloaded: USGS satellite and topo, and BLM section
 // lines. Property lines (OKMAPS) and OpenTopoMap stay online-only.
-import { OVERLAY_SOURCES, TILE_SOURCES, type BoundaryGeometry } from '@ok-hunt/shared';
+import { OVERLAY_SOURCES, TILE_SOURCES, boundaryPieces, type BoundaryGeometry, type Position } from '@ok-hunt/shared';
 
 export const OFFLINE_CACHE = 'okhunt-tiles-offline';
 const PACKS_KEY = 'okhunt.offlinePacks';
@@ -34,8 +34,9 @@ function tileXY(lng: number, lat: number, z: number): [number, number] {
   return [Math.min(n - 1, Math.max(0, x)), Math.min(n - 1, Math.max(0, y))];
 }
 
-function boundaryBox(b: BoundaryGeometry): BBox {
-  const pts = (b.type === 'Polygon' ? [b.coordinates] : b.coordinates).flat(2) as unknown as [number, number][];
+/** The box around one boundary piece (its outer ring). */
+function pieceBox(piece: Position[][]): BBox {
+  const pts = piece[0];
   let [w, s] = pts[0];
   let [e, n] = pts[0];
   for (const [x, y] of pts) {
@@ -53,27 +54,32 @@ function grow([w, s, e, n]: BBox, miles: number): BBox {
 
 /** Every tile URL to download for a property boundary. */
 export function offlineTileUrls(boundary: BoundaryGeometry): string[] {
-  const box = boundaryBox(boundary);
-  const near = grow(box, 1);
-  const wide = grow(box, 8);
   const sources = [
     ...TILE_SOURCES.filter((s) => s.offline).map((s) => ({ url: s.url, maxzoom: s.maxzoom })),
     ...OVERLAY_SOURCES.filter((s) => s.offline).map((s) => ({ url: s.url, maxzoom: s.maxzoom })),
   ];
-  const urls: string[] = [];
-  for (const src of sources) {
-    for (let z = 10; z <= Math.min(16, src.maxzoom); z++) {
-      const [w, s, e, n] = z <= 12 ? wide : near;
-      const [x0, y0] = tileXY(w, n, z); // top-left
-      const [x1, y1] = tileXY(e, s, z); // bottom-right
-      for (let x = x0; x <= x1; x++) {
-        for (let y = y0; y <= y1; y++) {
-          urls.push(src.url.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+  // Each piece of the boundary gets its own area (so fields a few miles
+  // apart don't download everything in between). Pieces close together
+  // share tiles: the Set keeps each URL once.
+  const urls = new Set<string>();
+  for (const piece of boundaryPieces(boundary)) {
+    const box = pieceBox(piece);
+    const near = grow(box, 1);
+    const wide = grow(box, 8);
+    for (const src of sources) {
+      for (let z = 10; z <= Math.min(16, src.maxzoom); z++) {
+        const [w, s, e, n] = z <= 12 ? wide : near;
+        const [x0, y0] = tileXY(w, n, z); // top-left
+        const [x1, y1] = tileXY(e, s, z); // bottom-right
+        for (let x = x0; x <= x1; x++) {
+          for (let y = y0; y <= y1; y++) {
+            urls.add(src.url.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+          }
         }
       }
     }
   }
-  return urls;
+  return [...urls];
 }
 
 export const estimateMb = (tiles: number) => Math.max(1, Math.round((tiles * AVG_TILE_KB) / 1024));
