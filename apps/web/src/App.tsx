@@ -93,7 +93,7 @@ type Panel =
   | { kind: 'menu' }
   | { kind: 'logs' }
   | { kind: 'log'; log: HuntLog | null; pinId?: string | null; back: 'logs' | 'pin' | null }
-  | { kind: 'forecast' }
+  | { kind: 'forecast'; back?: 'plan' }
   | { kind: 'users' }
   | { kind: 'password' }
   | { kind: 'schedule' }
@@ -858,7 +858,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           refreshing={refreshing}
           onRefresh={() => refreshForecast(property.id)}
           onOpenPin={openPinById}
-          onClose={() => setPanel(null)}
+          onClose={() => setPanel(panel.back === 'plan' ? { kind: 'plan' } : null)}
         />
       )}
       {panel?.kind === 'schedule' && propertyId && (
@@ -901,6 +901,10 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           onOpenPin={openPinById}
           onSchedule={() => setPanel({ kind: 'schedule' })}
           onSeasons={() => setPanel({ kind: 'seasons' })}
+          onForecast={(s) => {
+            setSpecies(s);
+            setPanel({ kind: 'forecast', back: 'plan' });
+          }}
           onClose={() => setPanel(null)}
         />
       )}

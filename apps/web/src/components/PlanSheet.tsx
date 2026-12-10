@@ -28,6 +28,8 @@ interface Props {
   onOpenPin: (pinId: string) => void;
   onSchedule: () => void;
   onSeasons: () => void;
+  /** Opens the full forecast for one species (tapping its tile). */
+  onForecast: (species: ForecastSpecies) => void;
   onClose: () => void;
 }
 
@@ -35,7 +37,7 @@ const SPECIES_WORD: Record<ForecastSpecies, string> = { duck: 'Ducks', deer: 'De
 const FIT_TEXT: Record<WindFitLabel, string> = { good: 'good wind', ok: 'workable', bad: 'wrong wind', unmarked: 'no good winds set' };
 const PERIOD_TEXT = { am: 'Morning', pm: 'Evening', all: 'All day' } as const;
 
-export function PlanSheet({ property, pins, me, onOpenPin, onSchedule, onSeasons, onClose }: Props) {
+export function PlanSheet({ property, pins, me, onOpenPin, onSchedule, onSeasons, onForecast, onClose }: Props) {
   // Tomorrow by default; "Today" for checking the plan on the morning itself.
   const [offset, setOffset] = useState<0 | 1>(1);
   const date = localDay(Date.now(), property.timezone, offset);
@@ -91,10 +93,13 @@ export function PlanSheet({ property, pins, me, onOpenPin, onSchedule, onSeasons
           {plan.scores.length ? (
             <div className="plan-scores">
               {plan.scores.map((s, i) => (
-                <div key={s.species} className={'plan-score' + (i === 0 ? ' best' : '')}>
+                // A button: tap a tile to see that species' full forecast.
+                <button type="button" key={s.species} className={'plan-score' + (i === 0 ? ' best' : '')}
+                  aria-label={`${SPECIES_WORD[s.species]} forecast: ${s.score} ${s.label}`}
+                  onClick={() => onForecast(s.species)}>
                   <ScoreBadge score={s.score} label={s.label} />
                   <span>{SPECIES_WORD[s.species]}</span>
-                </div>
+                </button>
               ))}
             </div>
           ) : (

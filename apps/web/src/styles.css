@@ -584,6 +584,8 @@ select.field-select {
   padding: 10px 4px; border: 1px solid var(--line); border-radius: var(--radius);
   font-family: var(--cond); font-size: 1.1rem; font-weight: 600;
 }
+.plan-score { background: transparent; color: var(--ink); cursor: pointer; min-height: var(--tap); }
+.plan-score:active { background: var(--press); }
 .plan-score.best { border: 2px solid var(--accent); }
 
 /* Sunrise, sunset and legal hours: label left, time right, one per row. */
