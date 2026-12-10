@@ -10,8 +10,8 @@ It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 7 of 8 done** (deer and fish forecasts). Next: backups,
-monitoring and a fresh-server guide.
+**Status: Milestone 8 done** (nightly backups with a restore test, server
+health alerts). Next: the wind map layer and scent cones (Milestone 9).
 
 ---
 
@@ -139,7 +139,7 @@ Check it's healthy. You should see `{"ok":true,...}`:
 curl http://127.0.0.1:8080/api/health
 ```
 
-Both containers restart automatically after a reboot (`restart: unless-stopped`).
+All containers restart automatically after a reboot (`restart: unless-stopped`).
 
 **First run:** the first person to open the app creates the admin account
 (username, name, password). Do this right after starting it, before you share
@@ -169,6 +169,13 @@ Only devices in your tailnet can reach that address. Your router needs **no**
 port forwarding, and the app's port is bound to `127.0.0.1`, so even your home
 LAN can't reach it directly.
 
+### 5. Backups (do this before you rely on it)
+
+Backups run every night on their own, into `./backups` by default. Move them
+to a **second disk** and try one: see [docs/SERVER.md](docs/SERVER.md), which
+also covers restoring, moving to a new computer, health alerts and power
+cuts.
+
 ### Updating
 
 ```bash
@@ -188,9 +195,13 @@ Database migrations run automatically when the app starts.
 | See photo storage size | `docker compose exec app du -sh /data/photos` |
 | Force a forecast update for every property | `docker compose restart app` (the worker runs 10 seconds after start) |
 | Reset a forgotten password (even the admin's) | `docker compose exec app node --import tsx src/resetPassword.ts <username>` |
+| Back up right now | `docker compose exec backup /ops/backup.sh once` |
+| List / restore backups | `ops/restore.sh`, then `ops/restore.sh db/db-YYYY-MM-DD.dump` |
+| See backup logs | `docker compose logs --tail 50 backup` |
 
 > ⚠️ `docker compose down -v` **deletes your data** (the `-v` removes the
-> volumes). Backups arrive in Milestone 8.
+> volumes). Your backups in `BACKUP_DIR` are not touched, and `ops/restore.sh`
+> brings everything back.
 
 ---
 
@@ -316,6 +327,11 @@ Database migrations run automatically when the app starts.
   grows over a season and is capped at 2 points. Ducks shot don't count
   (that's shooting, not birds), and several people logging the same morning
   count as one day.
+- **Server health (admins):** **Menu > Server health** shows the last backup
+  and its restore test, free disk space and when forecasts last updated.
+  Admins with phone alerts on are notified when a backup fails or is late, a
+  disk is nearly full, or forecasts stop updating. See
+  [docs/SERVER.md](docs/SERVER.md).
 - **Updates:** after the server is updated, phones pick up the new version the
   next time the app is opened (sometimes it takes a second open).
 

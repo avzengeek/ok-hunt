@@ -84,8 +84,15 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
    - Hunt logs: a Fishing choice, deer seen / bucks seen, fish caught, water
      temperature. Stored so deer and fish can learn from logs later (not yet:
      needs a season of logs to define a good "outcome" for each).
-8. **Ops:** automated DB + photo backups with a tested restore, monitoring,
-   fresh-server README.
+8. ✅ **Ops:** a `backup` container (same PostGIS image, so `pg_dump` matches)
+   dumps the database nightly, copies new photos, restores each dump into a
+   scratch database to check it, keeps 14 daily + 12 monthly, and records
+   the result in `backup_runs`. `ops/restore.sh` lists and restores.
+   Monitoring: **Server health** for admins and an hourly check that alerts
+   admins' phones (backup failed / late, disk under 10%, forecasts stale),
+   once a day per problem. Guide: [SERVER.md](SERVER.md) (second disk,
+   off-site copy, moving servers, power cuts). Not done: powering the Mac Pro
+   back on after a power cut needs a chipset register we haven't confirmed.
 
 ### Added December 2026 (after Milestone 7)
 Free, no API keys, except eBird (a free key you create; its terms get checked
