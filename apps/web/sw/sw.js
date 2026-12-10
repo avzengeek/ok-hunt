@@ -121,3 +121,44 @@ function timeout(promise, ms) {
     promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
   });
 }
+
+// ---- Phone alerts (Web Push) ----
+// The server's message arrives here even when the app is closed. We promised
+// the browser (userVisibleOnly) to always show it as a notification.
+self.addEventListener('push', (event) => {
+  let msg = { title: 'OK Hunt', body: '', url: '/' };
+  try {
+    msg = { ...msg, ...event.data.json() };
+  } catch {
+    // Not JSON: show it as plain text.
+    if (event.data) msg.body = event.data.text();
+  }
+  event.waitUntil(
+    self.registration.showNotification(msg.title, {
+      body: msg.body,
+      tag: msg.tag, // same tag replaces an older notification instead of stacking
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      data: { url: msg.url },
+    }),
+  );
+});
+
+// Tapping the notification: bring the app forward (or open it) at the
+// message's page, e.g. the duck forecast.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url ?? '/', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of open) {
+        if ('focus' in client) {
+          await client.navigate(url).catch(() => {});
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
+});
