@@ -13,3 +13,4 @@ export * from './predictor';
 export * from './fieldwork';
 export * from './exif';
 export * from './ops';
+export * from './wind';

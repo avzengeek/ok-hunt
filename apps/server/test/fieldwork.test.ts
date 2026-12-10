@@ -2,7 +2,10 @@
 // photo's date (exif.ts, using tiny hand-built JPEG headers) and which GPS
 // fixes a track keeps (fieldwork.ts). No database needed.
 import { describe, expect, it } from 'vitest';
-import { distanceM, readExifDate, shouldKeepFix, zonedTimeToUtc, type TrackPoint } from '@ok-hunt/shared';
+import {
+  arrowGrid, destination, distanceM, readExifDate, scentCone, shouldKeepFix, standSits, upcomingHours, windAt, windFit, zonedTimeToUtc,
+  type Position, type TrackPoint, type WindHour,
+} from '@ok-hunt/shared';
 
 /**
  * A JPEG start (FF D8), an EXIF segment, then the start of the image data.
@@ -86,5 +89,81 @@ describe('shouldKeepFix', () => {
 
   it('skips jumps no hunter could make', () => {
     expect(shouldKeepFix(a, step(0.01, 5), 5, distanceM)).toBe(false); // 1.1 km in 5 s
+  });
+});
+
+describe('scent cones', () => {
+  const stand: Position = [-97.055, 36.12];
+  // Bearing from a to b, degrees.
+  const bearing = (a: Position, b: Position) => {
+    const r = Math.PI / 180;
+    const y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r);
+    const x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  };
+
+  it('finds a point a set distance and direction away', () => {
+    const p = destination(stand, 90, 300);
+    expect(distanceM(stand, p)).toBeCloseTo(300, 0);
+    expect(bearing(stand, p)).toBeCloseTo(90, 0);
+  });
+
+  it('points downwind: a NW wind carries scent to the SE', () => {
+    const ring = scentCone(stand, 315, 10);
+    expect(ring[0]).toEqual(stand);
+    expect(ring.at(-1)).toEqual(stand);
+    const tip = ring[5]; // the middle of the far arc
+    expect(bearing(stand, tip)).toBeCloseTo(135, 0);
+    expect(distanceM(stand, tip)).toBeCloseTo(370, 0); // 120 + 10 × 25
+  });
+
+  it('is long and narrow in strong wind, capped at 500 m', () => {
+    const ring = scentCone(stand, 0, 30);
+    expect(Math.abs(distanceM(stand, ring[5]) - 500)).toBeLessThan(2);
+    expect(Math.abs(bearing(stand, ring[1]) - 180)).toBeCloseTo(15, 0);
+  });
+
+  it('is a circle when the air is nearly calm', () => {
+    const ring = scentCone(stand, 200, 2);
+    expect(ring).toHaveLength(25);
+    for (const p of ring) expect(distanceM(stand, p)).toBeCloseTo(90, 0);
+  });
+
+  it("rates a stand's wind from its good winds", () => {
+    expect(windFit(315, ['NW'])).toBe('good');
+    expect(windFit(0, ['NW'])).toBe('ok');
+    expect(windFit(135, ['NW'])).toBe('bad');
+    expect(windFit(135, [])).toBe('unmarked');
+  });
+
+  it('picks hours from the slider start and the hour nearest a time', () => {
+    const t0 = Date.parse('2026-12-10T12:00:00Z');
+    const hours: WindHour[] = Array.from({ length: 6 }, (_, i) => ({ time: new Date(t0 + i * 3600_000).toISOString(), deg: i * 10, mph: 5 }));
+    expect(upcomingHours(hours, t0 + 90 * 60_000, 2).map((h) => h.deg)).toEqual([10, 20]);
+    expect(windAt(hours, t0 + 100 * 60_000)?.deg).toBe(20);
+    expect(windAt(hours, t0 + 10 * 3600_000)).toBeNull();
+  });
+
+  it('spreads wind arrows over the property', () => {
+    const pts = arrowGrid([-97.06, 36.11, -97.04, 36.13], 4);
+    expect(pts.length).toBeGreaterThan(12);
+    expect(pts.length).toBeLessThan(60);
+  });
+});
+
+describe('stand sits', () => {
+  it('gives the next morning and evening winds, skipping sits already over', () => {
+    // 10 Dec 2026, 3 pm in Oklahoma (21:00 UTC): this morning is over.
+    const now = Date.parse('2026-12-10T21:00:00Z');
+    const hours: WindHour[] = Array.from({ length: 72 }, (_, i) => ({
+      time: new Date(Date.parse('2026-12-10T12:00:00Z') + i * 3600_000).toISOString(), deg: 180, mph: 8,
+    }));
+    const sits = standSits(hours, [-97.055, 36.12], 'America/Chicago', now);
+    expect(sits.map((s) => `${s.date} ${s.kind}`)).toEqual([
+      '2026-12-10 evening', '2026-12-11 morning', '2026-12-11 evening', '2026-12-12 morning',
+    ]);
+    // Sunset is about 5:10 pm, so the evening sit's wind is about 4 pm.
+    expect(new Date(sits[0].t).toISOString().slice(11, 13)).toBe('22');
+    expect(sits[0].wind).toMatchObject({ deg: 180, mph: 8 });
   });
 });
