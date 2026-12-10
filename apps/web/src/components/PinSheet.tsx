@@ -8,12 +8,15 @@ import {
   type CompassPoint,
   type HuntLog,
   type PinTypeKey,
+  type User,
 } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
 import { PinIcon } from '../pinIcons';
 import { WindPicker } from './WindPicker';
 import { Photos } from './Photos';
 import { HuntLogList } from './HuntLogList';
+import { TrailCamLog } from './TrailCamLog';
+import { PinSchedule } from './StandSchedule';
 import * as store from '../offline/store';
 import { useDataVersion } from '../offline/hooks';
 
@@ -32,6 +35,7 @@ export interface PinDraft {
 interface Props {
   draft: PinDraft;
   propertyId: string;
+  me: User;
   onNewLog: () => void;
   onOpenLog: (log: HuntLog) => void;
   onToast: (msg: string) => void;
@@ -42,7 +46,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function PinSheet({ draft, propertyId, onNewLog, onOpenLog, onToast, saving, onSave, onDelete, onMove, onClose }: Props) {
+export function PinSheet({ draft, propertyId, me, onNewLog, onOpenLog, onToast, saving, onSave, onDelete, onMove, onClose }: Props) {
   const [d, setD] = useState(draft);
   // While the name is still the automatic one, changing the type renames it.
   const [nameTouched, setNameTouched] = useState(!draft.isNew);
@@ -108,8 +112,26 @@ export function PinSheet({ draft, propertyId, onNewLog, onOpenLog, onToast, savi
 
         {!d.isNew && (
           <>
-            <label className="field-label">Photos</label>
-            <Photos owner={{ property_id: propertyId, pin_id: d.id }} onError={onToast} />
+            {/* Uses the SAVED type: switching a pin to "trail camera" shows the
+                camera log once it's saved. */}
+            {draft.type === 'trail_camera' ? (
+              <>
+                <div className="section-head"><h3>Camera pictures</h3></div>
+                <TrailCamLog propertyId={propertyId} pinId={d.id} onError={onToast} />
+              </>
+            ) : (
+              <>
+                <label className="field-label">Photos</label>
+                <Photos owner={{ property_id: propertyId, pin_id: d.id }} onError={onToast} />
+              </>
+            )}
+
+            {WIND_AWARE_PIN_TYPES.includes(draft.type) && (
+              <>
+                <div className="section-head"><h3>Who’s hunting here</h3></div>
+                <PinSchedule pin={{ id: d.id, name: d.name }} propertyId={propertyId} me={me} onError={onToast} />
+              </>
+            )}
 
             <div className="section-head">
               <h3>Hunts here</h3>

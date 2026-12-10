@@ -405,3 +405,69 @@ select.field-select {
 .progress { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 8px 0; }
 .progress > div { height: 100%; background: var(--ink); transition: width 0.2s; }
 .offline-map { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* ---------- Milestone 5 ---------- */
+
+/* Warnings (double-booked stand, alerts need the home screen): ink text with
+   a danger-colored icon, so it's noticed without shouting. */
+.warn { display: flex; align-items: flex-start; gap: 6px; }
+.warn svg { flex: 0 0 auto; margin-top: 2px; color: var(--danger); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Recording a track: a bar under the top bar that stays put over sheets, so
+   Stop is always one tap away. The pulsing dot is the one moving thing. */
+.recording-bar {
+  position: absolute; z-index: 25;
+  left: 10px; right: 62px; top: calc(env(safe-area-inset-top) + 72px);
+  display: flex; align-items: center; gap: 10px;
+  min-height: var(--tap); padding: 6px 6px 6px 14px;
+  border-radius: var(--radius); background: var(--surface); box-shadow: var(--lift);
+}
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+.rec-text { flex: 1; display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.rec-text small { color: var(--ink-2); font-size: 0.85rem; }
+.recording-bar .btn.small { background: var(--ink); color: var(--on-ink); border: 0; }
+.top-stack.below-rec { top: calc(env(safe-area-inset-top) + 72px + var(--tap) + 8px); }
+.track-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 36px; padding: 6px 12px; border: 0; border-radius: 999px;
+  background: var(--surface); color: var(--ink); box-shadow: var(--lift);
+  font: inherit; font-size: 0.9rem; font-weight: 600;
+}
+
+/* Trail camera log */
+.trailcam > .btn { width: 100%; }
+.batch-panel { margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--fill); }
+.batch-panel p { margin: 0 0 10px; }
+.batch-progress { margin-top: 12px; font-weight: 600; }
+.filter-chips { margin-top: 14px; }
+.cam-day h4 { margin: 18px 0 8px; font-size: 0.95rem; font-weight: 650; }
+.cam-day h4 small { color: var(--ink-2); font-weight: 500; margin-left: 4px; }
+.cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.cam-thumb {
+  position: relative; aspect-ratio: 4 / 3; padding: 0; overflow: hidden;
+  border: 0; border-radius: 6px; background: var(--fill); color: #fff;
+}
+.cam-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Time and tags sit on a dark strip so they read over any picture. */
+.cam-time, .cam-tags {
+  position: absolute; left: 0; padding: 2px 6px;
+  font-size: 0.75rem; font-weight: 650; background: rgba(0, 0, 0, 0.55);
+}
+.cam-time { bottom: 0; border-top-right-radius: 6px; }
+.cam-tags { top: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom-right-radius: 6px; }
+.viewer-tags { padding: 8px 12px 0; }
+.viewer-tags .chips button { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.viewer-tags .chips button.on { background: #fff; color: #000; }
+.viewer-meta small { opacity: 0.7; }
+.viewer .icon-btn:disabled { opacity: 0.3; }
+
+/* Stand schedule */
+.schedule .list-row { min-height: 52px; }
+.book-form { margin-top: 8px; }
+.day-head { margin: 20px 0 0; font-size: 1rem; font-weight: 650; }
+.day-head:first-child { margin-top: 4px; }
+/* While recording, sheets stop short of the recording bar so it never
+   covers a sheet's close button. */
+.app.recording .sheet { max-height: calc(100% - env(safe-area-inset-top) - 140px); }

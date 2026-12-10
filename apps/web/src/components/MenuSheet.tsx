@@ -1,5 +1,5 @@
 // The main menu: things that aren't on the map.
-import { Bird, ChevronRight, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
+import { Bell, Bird, CalendarDays, ChevronRight, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
 import type { SyncStatus } from '../offline/sync';
 import { syncText } from './SyncChip';
 import type { User } from '@ok-hunt/shared';
@@ -9,6 +9,9 @@ interface Props {
   user: User;
   onHuntLogs: () => void;
   onForecast: () => void;
+  onSchedule: () => void;
+  onTracks: () => void;
+  onAlerts: () => void;
   onUsers: () => void;
   onPassword: () => void;
   onSignOut: () => void;
@@ -17,7 +20,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function MenuSheet({ user, onHuntLogs, onForecast, onUsers, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
+export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, onAlerts, onUsers, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
   const Row = ({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) => (
     <button type="button" className="menu-row" onClick={onClick}>
       {icon}
@@ -31,6 +34,9 @@ export function MenuSheet({ user, onHuntLogs, onForecast, onUsers, onPassword, o
       <nav className="menu">
         <Row icon={<Bird size={22} aria-hidden />} label="Duck forecast" onClick={onForecast} />
         <Row icon={<NotebookPen size={22} aria-hidden />} label="Hunt logs" onClick={onHuntLogs} />
+        <Row icon={<CalendarDays size={22} aria-hidden />} label="Stand schedule" onClick={onSchedule} />
+        <Row icon={<Footprints size={22} aria-hidden />} label="GPS tracks" onClick={onTracks} />
+        <Row icon={<Bell size={22} aria-hidden />} label="Phone alerts" onClick={onAlerts} />
         {user.role === 'admin' && <Row icon={<Users size={22} aria-hidden />} label="Hunters" onClick={onUsers} />}
         <Row
           icon={<RefreshCw size={22} aria-hidden className={sync.busy ? 'spin' : undefined} />}

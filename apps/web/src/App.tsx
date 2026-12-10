@@ -15,6 +15,7 @@ import {
   type Prediction,
   type Property,
   type PropertyInput,
+  type Track,
   type User,
 } from '@ok-hunt/shared';
 import { api } from './api';
@@ -35,7 +36,12 @@ import { Sheet } from './components/Sheet';
 import { ForecastSheet } from './components/ForecastSheet';
 import { TodayCard } from './components/TodayCard';
 import { SyncChip } from './components/SyncChip';
-import { Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
+import { ScheduleSheet } from './components/StandSchedule';
+import { RecordingBar, TrackSheet, TracksSheet, trackTitle, useRecorder, type TrackDraft } from './components/Tracks';
+import { AlertsSheet } from './components/AlertsSheet';
+import { refreshSubscription } from './alerts';
+import { resumeRecording, startRecording, stopRecording } from './tracks/recorder';
+import { Footprints, Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
 
 type Mode =
   | { kind: 'browse' }
@@ -80,7 +86,11 @@ type Panel =
   | { kind: 'log'; log: HuntLog | null; pinId?: string | null; back: 'logs' | 'pin' | null }
   | { kind: 'forecast' }
   | { kind: 'users' }
-  | { kind: 'password' };
+  | { kind: 'password' }
+  | { kind: 'schedule' }
+  | { kind: 'tracks' }
+  | { kind: 'track'; draft: TrackDraft }
+  | { kind: 'alerts' };
 
 export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const [map, setMap] = useState<MapLibreMap | null>(null);
@@ -104,6 +114,11 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   const version = useDataVersion();
   const syncStatus = useSyncStatus();
   const [refreshing, setRefreshing] = useState(false);
+  // ---- GPS tracks ----
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [showTracks, setShowTracks] = useState(recall('showTracks') !== 'off');
+  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
+  const recorder = useRecorder();
   // Latest fix from the map's blue-dot tracker, if it's running.
   const lastFix = useRef<{ position: Position; at: number } | null>(null);
 
@@ -116,6 +131,22 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
   // ---- Syncing with the server (see offline/sync.ts) ----
   useEffect(() => startAutoSync(), []);
+
+  // ---- Things to pick up when the app opens ----
+  useEffect(() => {
+    // A track recording the phone interrupted (iOS reloads apps it paused).
+    if (resumeRecording()) showToast('Still recording your track.');
+    // Phone alerts: remind the server this phone wants them.
+    void refreshSubscription();
+    // Opened from a "great day" notification: show that property's forecast.
+    const params = new URLSearchParams(location.search);
+    const forecastFor = params.get('forecast');
+    if (forecastFor) {
+      setPropertyId(forecastFor);
+      setPanel({ kind: 'forecast' });
+      history.replaceState(null, '', '/');
+    }
+  }, [showToast]);
   // Tell the person about edits the server refused, once.
   useEffect(() => {
     if (syncStatus.rejected.length) {
@@ -150,6 +181,25 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     remember('propertyId', propertyId);
     store.listPins(propertyId).then(setPins);
   }, [propertyId, version]);
+
+  useEffect(() => {
+    if (!propertyId) return setTracks([]);
+    store.listTracks(propertyId).then(setTracks);
+  }, [propertyId, version]);
+
+  // Map data for the tracks: all of them when switched on, else only the
+  // one being looked at.
+  const mapTracks = useMemo(
+    () =>
+      tracks
+        .filter((t) => showTracks || t.id === selectedTrackId)
+        .map((t) => ({ id: t.id, kind: t.kind, coordinates: t.points.map((p) => [p[0], p[1]] as Position) })),
+    [tracks, showTracks, selectedTrackId],
+  );
+  const liveTrack = useMemo(
+    () => (recorder.recording ? recorder.points.map((p) => [p[0], p[1]] as Position) : null),
+    [recorder.recording, recorder.points],
+  );
 
   // Track the zoom level, to tell people when an overlay needs them to zoom in.
   useEffect(() => {
@@ -373,6 +423,66 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     }
   }
 
+  // ---- GPS tracks ----
+  function startTrack() {
+    if (!propertyId) return;
+    startRecording(propertyId);
+    setPanel(null);
+  }
+
+  function stopTrack() {
+    const { points, propertyId: recordedOn } = stopRecording();
+    if (points.length < 2) return showToast('Not enough GPS points to make a track (walk a bit further, out from under the trees).');
+    setPanel({
+      kind: 'track',
+      draft: { id: newId(), isNew: true, name: '', kind: 'walk', notes: '', points, propertyId: recordedOn },
+    });
+  }
+
+  async function saveTrack(d: TrackDraft) {
+    // A recording belongs to the property it started on, even if you switched since.
+    const owner = d.propertyId ?? propertyId;
+    if (!owner) return;
+    setSaving(true);
+    try {
+      await store.saveTrack(d.id, { property_id: owner, name: d.name, kind: d.kind, notes: d.notes, points: d.points, updated_at: nowIso() });
+      setPanel(d.isNew ? null : { kind: 'tracks' });
+      if (d.isNew) showToast('Track saved.');
+    } catch (err) {
+      showToast(`Save failed: ${(err as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteTrack(d: TrackDraft) {
+    if (d.isNew) return setPanel(null); // nothing saved yet: just drop it
+    try {
+      await store.deleteTrack(d.id);
+      if (selectedTrackId === d.id) setSelectedTrackId(null);
+      setPanel({ kind: 'tracks' });
+    } catch (err) {
+      showToast(`Delete failed: ${(err as Error).message}`);
+    }
+  }
+
+  function showTrack(id: string) {
+    const t = tracks.find((x) => x.id === id);
+    if (!t) return;
+    setSelectedTrackId(id);
+    setPanel(null);
+    const box = bounds(t.points.map((p) => [p[0], p[1]] as Position));
+    if (box) map?.fitBounds(box, { padding: 80, maxZoom: 17, duration: 600 });
+  }
+
+  function openPinById(pinId: string) {
+    const pin = pins.find((p) => p.id === pinId);
+    if (!pin) return;
+    map?.easeTo({ center: pin.geom.coordinates });
+    setPanel(null);
+    openPin(pin, true);
+  }
+
   // ---- Map clicks depend on the mode ----
   function onMapClick(lngLat: Position) {
     if (mode.kind === 'draw-boundary') setMode({ kind: 'draw-boundary', points: [...mode.points, lngLat] });
@@ -386,7 +496,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   );
 
   return (
-    <div className="app">
+    <div className={'app' + (recorder.recording ? ' recording' : '')}>
       <MapView
         baseLayerId={baseLayerId}
         overlayIds={overlayIds}
@@ -394,6 +504,9 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         pins={visiblePins}
         draft={draft}
         selectedPinId={pinDraft?.id ?? null}
+        tracks={mapTracks}
+        selectedTrackId={selectedTrackId}
+        liveTrack={liveTrack}
         onPinClick={openPin}
         onMapClick={onMapClick}
         onReady={setMap}
@@ -434,8 +547,17 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         </button>
       </div>
 
+      {/* Always visible while recording, so Stop is never hidden. */}
+      {recorder.recording && <RecordingBar state={recorder} onStop={stopTrack} />}
+
       {mode.kind === 'browse' && !anySheet && (
-        <div className="top-stack">
+        <div className={'top-stack' + (recorder.recording ? ' below-rec' : '')}>
+          {selectedTrackId && tracks.some((t) => t.id === selectedTrackId) && (
+            <button type="button" className="track-chip" onClick={() => setSelectedTrackId(null)}>
+              {trackTitle(tracks.find((t) => t.id === selectedTrackId)!)} <span aria-hidden>×</span>
+              <span className="sr-only">(hide)</span>
+            </button>
+          )}
           <SyncChip status={syncStatus} onClick={() => setPanel({ kind: 'menu' })} />
           {prediction && property && (
             <TodayCard prediction={prediction} timezone={property.timezone} onOpen={() => setPanel({ kind: 'forecast' })} />
@@ -459,6 +581,15 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
               </button>
               <button type="button" className="btn primary big" disabled={!property} onClick={() => setMode({ kind: 'place-pin' })}>
                 <Plus size={22} aria-hidden /> Add pin
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Record a GPS track"
+                disabled={!property || recorder.recording}
+                onClick={startTrack}
+              >
+                <Footprints size={22} aria-hidden />
               </button>
             </>
           )}
@@ -515,6 +646,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           key={pinDraft.id}
           draft={pinDraft}
           propertyId={propertyId!}
+          me={user}
           onToast={showToast}
           onNewLog={() => {
             setPanel({ kind: 'log', log: null, pinId: pinDraft.id, back: 'pin' });
@@ -568,6 +700,9 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           user={user}
           onHuntLogs={() => setPanel({ kind: 'logs' })}
           onForecast={() => setPanel({ kind: 'forecast' })}
+          onSchedule={() => setPanel({ kind: 'schedule' })}
+          onTracks={() => setPanel({ kind: 'tracks' })}
+          onAlerts={() => setPanel({ kind: 'alerts' })}
           onUsers={() => setPanel({ kind: 'users' })}
           onPassword={() => setPanel({ kind: 'password' })}
           onSignOut={signOut}
@@ -619,16 +754,43 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           cached={predictionCached}
           refreshing={refreshing}
           onRefresh={() => refreshForecast(property.id)}
-          onOpenPin={(pinId) => {
-            const pin = pins.find((p) => p.id === pinId);
-            if (!pin) return;
-            map?.easeTo({ center: pin.geom.coordinates });
-            setPanel(null);
-            openPin(pin, true);
-          }}
+          onOpenPin={openPinById}
           onClose={() => setPanel(null)}
         />
       )}
+      {panel?.kind === 'schedule' && propertyId && (
+        <ScheduleSheet propertyId={propertyId} pins={pins} onOpenPin={openPinById} onClose={() => setPanel({ kind: 'menu' })} />
+      )}
+      {panel?.kind === 'tracks' && (
+        <TracksSheet
+          tracks={tracks}
+          recording={recorder.recording}
+          showOnMap={showTracks}
+          onToggleShow={() => {
+            remember('showTracks', showTracks ? 'off' : 'on');
+            setShowTracks(!showTracks);
+          }}
+          onStart={startTrack}
+          onOpen={(t) => setPanel({ kind: 'track', draft: { id: t.id, isNew: false, name: t.name, kind: t.kind, notes: t.notes, points: t.points, propertyId: t.property_id, createdByName: t.created_by_name } })}
+          onClose={() => setPanel({ kind: 'menu' })}
+        />
+      )}
+      {panel?.kind === 'track' && (
+        <TrackSheet
+          key={panel.draft.id}
+          draft={panel.draft}
+          saving={saving}
+          onSave={saveTrack}
+          onDelete={() => deleteTrack(panel.draft)}
+          onShow={() => showTrack(panel.draft.id)}
+          onClose={() => {
+            // Closing an unsaved recording would lose it: ask first.
+            if (!panel.draft.isNew) setPanel({ kind: 'tracks' });
+            else if (confirm('Throw away this recording without saving?')) setPanel(null);
+          }}
+        />
+      )}
+      {panel?.kind === 'alerts' && <AlertsSheet onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
       {panel?.kind === 'users' && <UsersSheet me={user} onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
       {panel?.kind === 'password' && (
         <PasswordSheet
