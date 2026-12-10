@@ -9,6 +9,7 @@ import {
   type HuntLog,
   type PinTypeKey,
   type User,
+  type WindHour,
 } from '@ok-hunt/shared';
 import { Sheet } from './Sheet';
 import { PinIcon } from '../pinIcons';
@@ -17,6 +18,7 @@ import { Photos } from './Photos';
 import { HuntLogList } from './HuntLogList';
 import { TrailCamLog } from './TrailCamLog';
 import { PinSchedule } from './StandSchedule';
+import { StandWind } from './StandWind';
 import * as store from '../offline/store';
 import { useDataVersion } from '../offline/hooks';
 
@@ -44,9 +46,14 @@ interface Props {
   onDelete: () => void;
   onMove: () => void;
   onClose: () => void;
+  /** Saved hourly wind for the property (null if none yet). */
+  wind: WindHour[] | null;
+  timezone: string;
+  /** Show the wind layer on the map at this time. */
+  onShowWind: (t: number) => void;
 }
 
-export function PinSheet({ draft, propertyId, me, onNewLog, onOpenLog, onToast, saving, onSave, onDelete, onMove, onClose }: Props) {
+export function PinSheet({ draft, propertyId, me, onNewLog, onOpenLog, onToast, saving, onSave, onDelete, onMove, onClose, wind, timezone, onShowWind }: Props) {
   const [d, setD] = useState(draft);
   // While the name is still the automatic one, changing the type renames it.
   const [nameTouched, setNameTouched] = useState(!draft.isNew);
@@ -104,6 +111,25 @@ export function PinSheet({ draft, propertyId, me, onNewLog, onOpenLog, onToast, 
               {d.type === 'duck_blind' && ' Ducks land into the wind, so wind at your back or quartering is ideal.'}
             </p>
             <WindPicker value={d.good_winds} onChange={(good_winds) => set({ good_winds })} />
+
+            {/* Not for a new pin: its cone only appears on the map once saved. */}
+            {!d.isNew && (
+              <>
+                <div className="section-head"><h3>Wind at this spot</h3></div>
+                <p className="hint">The shape shows where your scent drifts. Tap one to see it on the map.</p>
+                <StandWind
+                  at={d.coordinates}
+                  goodWinds={d.good_winds}
+                  hours={wind}
+                  timezone={timezone}
+                  onShow={(t) => {
+                    // Going to the map closes this sheet: keep any changes (like new good winds).
+                    if (JSON.stringify(d) !== JSON.stringify(draft)) onSave({ ...d, name: d.name.trim() || pinTypeInfo(d.type).label });
+                    onShowWind(t);
+                  }}
+                />
+              </>
+            )}
           </>
         )}
 

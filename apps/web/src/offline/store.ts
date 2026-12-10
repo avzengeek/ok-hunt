@@ -33,6 +33,7 @@ import {
   type Property,
   type PropertyInput,
   type User,
+  type WindForecast,
 } from '@ok-hunt/shared';
 import { api, NetworkError } from '../api';
 import { newId, nowIso } from '../ids';
@@ -369,4 +370,22 @@ export async function getPrediction(propertyId: string, species: ForecastSpecies
 export async function refreshPrediction(propertyId: string, species: ForecastSpecies): Promise<Prediction | null> {
   const { prediction } = await api.refreshPrediction(propertyId, species);
   return cachePrediction(propertyId, species, prediction);
+}
+
+/**
+ * Hour-by-hour wind for the map. A copy is kept on the phone (in the `meta`
+ * store, so no database upgrade was needed), so the wind layer and scent
+ * cones still work with no signal, from the last forecast downloaded.
+ */
+export async function getWind(propertyId: string): Promise<{ wind: WindForecast | null; cached: boolean }> {
+  const key = `wind:${propertyId}`;
+  try {
+    const { wind } = await api.getWind(propertyId);
+    if (wind) await (await db()).put('meta', wind, key);
+    return { wind, cached: false };
+  } catch (err) {
+    if (!(err instanceof NetworkError)) throw err;
+    const saved = (await (await db()).get('meta', key)) as WindForecast | undefined;
+    return { wind: saved ?? null, cached: true };
+  }
 }

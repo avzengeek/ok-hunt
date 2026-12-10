@@ -19,6 +19,8 @@ import {
   type PropertyInput,
   type Track,
   type User,
+  type WindForecast,
+  upcomingHours,
 } from '@ok-hunt/shared';
 import { api } from './api';
 import * as store from './offline/store';
@@ -42,6 +44,7 @@ import { ScheduleSheet } from './components/StandSchedule';
 import { RecordingBar, TrackSheet, TracksSheet, trackTitle, useRecorder, type TrackDraft } from './components/Tracks';
 import { AlertsSheet } from './components/AlertsSheet';
 import { HealthSheet } from './components/HealthSheet';
+import { WindPanel } from './components/WindPanel';
 import { refreshSubscription } from './alerts';
 import { resumeRecording, startRecording, stopRecording } from './tracks/recorder';
 import { Footprints, Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
@@ -131,6 +134,13 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   // Latest fix from the map's blue-dot tracker, if it's running.
   const lastFix = useRef<{ position: Position; at: number } | null>(null);
 
+  // ---- Wind layer (Milestone 9) ----
+  const [windOn, setWindOn] = useState(recall('wind') === 'on');
+  const [wind, setWind] = useState<{ data: WindForecast | null; cached: boolean } | null>(null);
+  /** The hour picked on the slider (ms), or null for "now". */
+  const [windT, setWindT] = useState<number | null>(null);
+  /** Moves on every few minutes, so "now" on the slider keeps up. */
+  const [clockTick, setClockTick] = useState(() => Date.now());
   const property = properties.find((p) => p.id === propertyId);
 
   const showToast = useCallback((msg: string) => {
@@ -293,6 +303,40 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
     }, () => {});
     return () => void (cancelled = true);
   }, [panel?.kind, propertyId, species]);
+
+  // ---- Wind: loaded for the property (the pin sheet uses it too), and
+  // again whenever the forecast is re-downloaded. ----
+  useEffect(() => {
+    setWind(null);
+    if (!propertyId) return;
+    let cancelled = false;
+    store.getWind(propertyId).then(
+      ({ wind, cached }) => !cancelled && setWind({ data: wind, cached }),
+      () => !cancelled && setWind({ data: null, cached: true }),
+    );
+    return () => void (cancelled = true);
+  }, [propertyId, prediction?.forecast_fetched_at]);
+
+  useEffect(() => {
+    const id = setInterval(() => setClockTick(Date.now()), 5 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => remember('wind', windOn ? 'on' : 'off'), [windOn]);
+
+  const windHours = useMemo(() => (wind?.data ? upcomingHours(wind.data.hours, clockTick) : []), [wind, clockTick]);
+  const windIndex = Math.max(0, windHours.findIndex((h) => Date.parse(h.time) === windT));
+  const shownWind = windOn ? windHours[windIndex] ?? null : null;
+
+  /** From a stand's "Wind at this spot": show that hour on the map. */
+  function showWindAt(t: number) {
+    const hour = windHours.reduce<number | null>((best, h) => {
+      const ht = Date.parse(h.time);
+      return best === null || Math.abs(ht - t) < Math.abs(best - t) ? ht : best;
+    }, null);
+    setWindT(hour);
+    setWindOn(true);
+    setPinDraft(null);
+  }
 
   // ---- Hunt logs ----
   useEffect(() => {
@@ -527,6 +571,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         tracks={mapTracks}
         selectedTrackId={selectedTrackId}
         liveTrack={liveTrack}
+        wind={shownWind}
         onPinClick={openPin}
         onMapClick={onMapClick}
         onReady={setMap}
@@ -558,12 +603,12 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
         <button
           type="button"
           className="icon-btn layers-btn"
-          aria-label={`Map layers${overlayIds.length ? ` (${overlayIds.length} overlays on)` : ''}`}
+          aria-label={`Map layers${overlayIds.length ? ` (${overlayIds.length} overlays on)` : ''}${windOn ? ' (wind on)' : ''}`}
           onClick={() => setLayersOpen(true)}
         >
           <Layers size={22} aria-hidden />
-          {/* A dot means at least one overlay is switched on. */}
-          {overlayIds.length > 0 && <span className="dot" aria-hidden />}
+          {/* A dot means at least one overlay (or the wind) is switched on. */}
+          {(overlayIds.length > 0 || windOn) && <span className="dot" aria-hidden />}
         </button>
       </div>
 
@@ -590,6 +635,20 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
 
       {/* ---- Crosshair for placing / moving a pin ---- */}
       {(mode.kind === 'place-pin' || mode.kind === 'move-pin') && <div className="crosshair" aria-hidden />}
+
+      {/* ---- Wind: the hour slider, above the bottom bar ---- */}
+      {windOn && property && mode.kind === 'browse' && !anySheet && (
+        <WindPanel
+          hours={windHours}
+          index={windIndex}
+          onIndex={(i) => setWindT(i === 0 ? null : Date.parse(windHours[i].time))}
+          timezone={property.timezone}
+          fetchedAt={wind?.data?.fetched_at ?? null}
+          cached={!!wind?.cached}
+          status={!wind ? 'loading' : windHours.length ? 'ready' : 'none'}
+          onClose={() => setWindOn(false)}
+        />
+      )}
 
       {/* ---- Bottom bar: changes with the mode ---- */}
       {!anySheet && (
@@ -685,6 +744,9 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
             setPinDraft(null);
           }}
           onClose={() => setPinDraft(null)}
+          wind={wind?.data?.hours ?? null}
+          timezone={property?.timezone ?? 'America/Chicago'}
+          onShowWind={showWindAt}
         />
       )}
       {layersOpen && (
@@ -696,6 +758,8 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
             remember('baseLayer', id);
           }}
           onToggleOverlay={toggleOverlay}
+          windOn={windOn}
+          onToggleWind={() => setWindOn(!windOn)}
           onClose={() => setLayersOpen(false)}
         />
       )}

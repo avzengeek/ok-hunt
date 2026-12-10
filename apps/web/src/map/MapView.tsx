@@ -25,11 +25,17 @@ import type * as GeoJSON from 'geojson';
 import {
   OVERLAY_SOURCES,
   TILE_SOURCES,
+  WIND_AWARE_PIN_TYPES,
+  arrowGrid,
+  downwind,
   pinTypeInfo,
+  scentCone,
+  windFit,
   type BoundaryGeometry,
   type Pin,
   type Position,
   type TrackKind,
+  type WindHour,
 } from '@ok-hunt/shared';
 
 /** A saved GPS track, as the map needs it. */
@@ -53,6 +59,8 @@ interface Props {
   selectedTrackId: string | null;
   /** The track being recorded right now, or null. */
   liveTrack: Position[] | null;
+  /** The wind to draw (arrows + scent cones), or null when the layer is off. */
+  wind: WindHour | null;
   onPinClick: (pin: Pin) => void;
   onMapClick: (lngLat: Position) => void;
   onReady: (map: MapLibreMap) => void;
@@ -97,6 +105,8 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
   sources.draft = { type: 'geojson', data: EMPTY };
   sources.tracks = { type: 'geojson', data: EMPTY };
   sources.live = { type: 'geojson', data: EMPTY };
+  sources['wind-cones'] = { type: 'geojson', data: EMPTY };
+  sources['wind-arrows'] = { type: 'geojson', data: EMPTY };
 
   return {
     version: 8,
@@ -117,6 +127,19 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
         minzoom: o.minzoom,
         layout: { visibility: overlayIds.includes(o.id) ? ('visible' as const) : ('none' as const) },
       })),
+      // Scent cones: where each stand's scent drifts (see shared/wind.ts).
+      // White when the wind suits the stand (or it has no good winds set),
+      // red when it's the wrong wind: deer downwind of you will smell you.
+      { id: 'wind-cones-fill', type: 'fill', source: 'wind-cones',
+        paint: {
+          'fill-color': ['match', ['get', 'fit'], 'bad', '#e03131', '#ffffff'],
+          'fill-opacity': ['match', ['get', 'fit'], 'bad', 0.3, 'ok', 0.16, 0.24],
+        } },
+      { id: 'wind-cones-line', type: 'line', source: 'wind-cones',
+        paint: {
+          'line-color': ['match', ['get', 'fit'], 'bad', '#e03131', '#ffffff'],
+          'line-width': 1.5, 'line-opacity': 0.85,
+        } },
       // GPS tracks, under the boundary and pins. White with a dark casing
       // (readable on imagery and topo); blood trails in red, because that's
       // what they are. The selected one is thicker.
@@ -138,9 +161,56 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
       // The track being recorded: orange (the "something is happening" color), dashed.
       { id: 'live-casing', type: 'line', source: 'live', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1f2a24', 'line-width': 7, 'line-opacity': 0.5 } },
       { id: 'live-line', type: 'line', source: 'live', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff6a13', 'line-width': 4 } },
+      // Wind arrows point the way the air is moving (downwind). Bigger = stronger.
+      { id: 'wind-arrows', type: 'symbol', source: 'wind-arrows',
+        layout: {
+          'icon-image': 'wind-arrow',
+          'icon-rotate': ['get', 'rotate'],
+          'icon-rotation-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-size': ['interpolate', ['linear'], ['get', 'mph'], 0, 0.6, 25, 1.4],
+        },
+        paint: { 'icon-opacity': ['case', ['<', ['get', 'mph'], 3], 0.45, 0.9] } },
       { id: 'draft-points', type: 'circle', source: 'draft', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2a24', 'circle-stroke-width': 2 } },
     ],
   };
+}
+
+/** A white arrow with a dark edge, pointing up (north), drawn once on a
+ *  canvas and handed to MapLibre as an image; the layer rotates it. */
+function arrowImage(): ImageData {
+  const size = 64; // drawn at 2x for sharp phones (pixelRatio: 2 below)
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  g.beginPath();
+  g.moveTo(32, 6);   // tip
+  g.lineTo(50, 30);
+  g.lineTo(38, 30);
+  g.lineTo(38, 58);  // tail
+  g.lineTo(26, 58);
+  g.lineTo(26, 30);
+  g.lineTo(14, 30);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.lineWidth = 5;
+  g.strokeStyle = 'rgba(31, 42, 36, 0.85)';
+  g.stroke();
+  g.fillStyle = '#ffffff';
+  g.fill();
+  return g.getImageData(0, 0, size, size);
+}
+
+/** West, south, east, north edges of the property (or of the pins, if no
+ *  boundary is drawn yet), or null if there's nothing to go by. */
+function areaBox(boundary: BoundaryGeometry | null, pins: Pin[]): [number, number, number, number] | null {
+  const pts: Position[] = boundary
+    ? (boundary.type === 'Polygon' ? boundary.coordinates.flat() : boundary.coordinates.flat(2)) as Position[]
+    : pins.map((p) => p.geom.coordinates as Position);
+  if (!pts.length) return null;
+  const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 
 /** Turn the list of drawn corners into features: points + line + polygon. */
@@ -198,6 +268,7 @@ export function MapView(props: Props) {
       const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
       attrib?.classList.remove('maplibregl-compact-show');
       attrib?.removeAttribute('open');
+      map.addImage('wind-arrow', arrowImage(), { pixelRatio: 2 });
       setLoaded(true);
       propsRef.current.onReady(map);
     });
@@ -263,6 +334,33 @@ export function MapView(props: Props) {
       live && live.length >= 2 ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: live } } : EMPTY,
     );
   }, [props.liveTrack, loaded]);
+
+  // 2c''. Wind: arrows spread over the property, and a scent cone from
+  // every stand and blind. It's one wind for the whole ranch (see WindPanel).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    const w = props.wind;
+    const box = w && areaBox(props.boundary, props.pins);
+    (map.getSource('wind-arrows') as GeoJSONSource).setData(!w || !box ? EMPTY : {
+      type: 'FeatureCollection',
+      features: arrowGrid(box).map((p) => ({
+        type: 'Feature',
+        properties: { rotate: downwind(w.deg), mph: w.mph },
+        geometry: { type: 'Point', coordinates: p },
+      })),
+    });
+    (map.getSource('wind-cones') as GeoJSONSource).setData(!w ? EMPTY : {
+      type: 'FeatureCollection',
+      features: props.pins
+        .filter((p) => WIND_AWARE_PIN_TYPES.includes(p.type))
+        .map((p) => ({
+          type: 'Feature',
+          properties: { fit: windFit(w.deg, p.good_winds) },
+          geometry: { type: 'Polygon', coordinates: [scentCone(p.geom.coordinates as Position, w.deg, w.mph)] },
+        })),
+    });
+  }, [props.wind, props.pins, props.boundary, loaded]);
 
   // 2d. Pins as HTML markers. HTML (instead of a map symbol layer) makes it
   // easy to use SVG icons and big tap targets. Fine for hundreds of pins.

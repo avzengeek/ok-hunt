@@ -22,6 +22,7 @@ import type {
   UpdateUserInput,
   User,
   WeatherAt,
+  WindForecast,
   WriteResult,
 } from '@ok-hunt/shared';
 
@@ -102,6 +103,9 @@ export const api = {
     request<{ prediction: Prediction | null }>('GET', `/api/predictions?property_id=${propertyId}&species=${species}`),
   refreshPrediction: (propertyId: string, species: ForecastSpecies) =>
     request<{ prediction: Prediction | null }>('POST', '/api/predictions/refresh', { property_id: propertyId, species }),
+
+  // ---- wind for the map (from the saved forecast weather) ----
+  getWind: (propertyId: string) => request<{ wind: WindForecast | null }>('GET', `/api/wind?property_id=${propertyId}`),
 
   sync: (since: number) => request<SyncChanges>('GET', `/api/sync?since=${since}`),
 

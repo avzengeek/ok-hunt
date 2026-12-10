@@ -9,6 +9,8 @@ interface Props {
   overlayIds: string[];
   onBaseLayer: (id: string) => void;
   onToggleOverlay: (id: string) => void;
+  windOn: boolean;
+  onToggleWind: () => void;
   onClose: () => void;
 }
 
@@ -18,7 +20,7 @@ const THEMES: { id: ThemeChoice; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 
-export function LayersSheet({ baseLayerId, overlayIds, onBaseLayer, onToggleOverlay, onClose }: Props) {
+export function LayersSheet({ baseLayerId, overlayIds, onBaseLayer, onToggleOverlay, windOn, onToggleWind, onClose }: Props) {
   const [theme, setThemeState] = useState(getTheme);
   return (
     <Sheet title="Map layers" onClose={onClose}>
@@ -58,6 +60,15 @@ export function LayersSheet({ baseLayerId, overlayIds, onBaseLayer, onToggleOver
           </button>
         );
       })}
+
+      <label className="field-label">Weather</label>
+      <button type="button" role="switch" aria-checked={windOn} className={'toggle-row' + (windOn ? ' on' : '')} onClick={onToggleWind}>
+        <span className="toggle-text">
+          <span className="toggle-label">Wind and scent</span>
+          <span className="toggle-desc">Wind arrows hour by hour for the next 2 days, and where scent drifts from each stand and blind. Works offline.</span>
+        </span>
+        <span className="switch" aria-hidden />
+      </button>
 
       <label className="field-label">Appearance</label>
       <div className="segmented" role="radiogroup" aria-label="Appearance">

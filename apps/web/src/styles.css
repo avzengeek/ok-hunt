@@ -487,3 +487,34 @@ select.field-select {
 /* ---- Milestone 8: server health ---- */
 .health-problems { margin: 8px 0; padding: 10px 12px 10px 28px; border: 2px solid var(--danger, #b3261e); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
 .health-ok { margin: 8px 0; font-weight: 600; }
+
+/* ---------- wind layer (Milestone 9) ----------
+   A strip just above the bottom bar: the hour's wind in big type, a slider
+   with a thumb big enough for a gloved thumb, and an "about" note. */
+.wind-panel {
+  position: absolute; z-index: 5; left: 10px; right: 10px;
+  bottom: calc(env(safe-area-inset-bottom) + 12px + var(--tap) + 10px);
+  padding: 4px 4px 6px 14px; border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--lift);
+}
+.wind-head { display: flex; align-items: center; gap: 2px; }
+.wind-now { flex: 1; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.wind-when { color: var(--ink-2); font-weight: 600; }
+.wind-what { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wind-from { flex-basis: 100%; color: var(--ink-2); font-size: 0.9rem; }
+.icon-btn.flat { box-shadow: none; background: none; width: 44px; height: 44px; }
+.wind-slider { display: block; width: calc(100% - 8px); height: 32px; margin: 0; accent-color: var(--ink); }
+.wind-slider::-webkit-slider-thumb { width: 28px; height: 28px; }
+.wind-about { padding-right: 8px; font-size: 0.92rem; }
+.wind-about p { margin: 8px 0 0; }
+.wind-about .hint { margin: 8px 0 0; }
+
+/* Pin sheet: small compass drawings of each sit's scent cone. */
+.stand-wind .list-row:disabled { opacity: 0.6; }
+.cone-icon { width: 44px; height: 44px; flex: 0 0 44px; }
+.cone-ring { fill: var(--fill); stroke: var(--line); }
+.cone-north { stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
+.cone { fill: var(--ink); opacity: 0.55; }
+.cone-stand { fill: var(--ink); }
+.fit-bad .cone { fill: var(--danger); opacity: 0.75; }
+.list-sub.bad { color: var(--danger); font-weight: 600; }
