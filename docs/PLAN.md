@@ -51,8 +51,12 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
    1 kB wrapper) instead of Dexie, and a ~120-line service worker instead of
    Workbox. Both do far less than the libraries, but everything they do is
    readable in one file.
-5. **Extras:** trail cam photo log, GPS tracks, stand assignments, high-score
-   alerts.
+5. ✅ **Extras:** trail cam photo log (batch add, dated from the camera's EXIF
+   stamp, tags and filters), GPS tracks (recorded while the app is open,
+   LineStringM with fix times), stand assignments (morning / evening / all
+   day, double bookings warned about rather than refused, so offline edits
+   are never lost), and "great duck day" phone alerts through Web Push with
+   the server's own VAPID keys (`web-push` library, no account or API key).
 6. **Duck predictor v2:** blend in our own hunt log results, and show how much
    they influence the score.
 7. **Ops:** automated DB + photo backups with a tested restore, monitoring,

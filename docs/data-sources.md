@@ -87,9 +87,29 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 | **National Weather Service API** (optional backup) | forecasts | Public domain. Requires a descriptive `User-Agent` header. US only. |
 | **eBird API** (optional, will ask first) | recent waterfowl sightings | Needs a free API key and has its own terms of use. Not added without your OK. |
 
+## Phone alerts (Milestone 5)
+
+### Web Push (Apple and Google push services)
+
+Alerts go from our server to each phone through the push service its browser
+uses: Apple's for iPhones, Google's (Firebase Cloud Messaging) for Chrome on
+Android. This is the web standard way to notify; there is **no account, API
+key or cost**. The server makes its own key pair (VAPID) on first run and
+keeps it in the database.
+
+- What they see: the phone's push address, when we send, and the size of the
+  message. The message itself is **encrypted** for that phone (RFC 8291), so
+  they can't read the forecast text.
+- What we send as the contact (VAPID "subject"): `PUSH_CONTACT` in `.env`, or
+  a neutral `mailto:ok-hunt@example.com` if empty.
+- Each person turns alerts on per phone, and can turn them off any time in the
+  app or the phone's settings.
+
 ## Software libraries
 suncalc (BSD-2-Clause) calculates sunrise, sunset and moon phase on the
 server itself, with no API.
+web-push (MPL-2.0; used unchanged as a library) encrypts and signs phone
+alerts.
 MapLibre GL JS (BSD-3-Clause), React (MIT), Fastify (MIT), postgres.js
 (Unlicense), Zod (MIT), PostGIS (GPL-2.0, runs as a separate database server,
 so it does not affect this app's code).

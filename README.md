@@ -1,17 +1,17 @@
 # OK Hunt
 
 A private, self-hosted hunting map for a small group: satellite and topo maps,
-property boundaries, and pins for stands, blinds, cameras and more. Hunt logs,
-a waterfowl forecast and full offline use are on the way (see
-[docs/PLAN.md](docs/PLAN.md)).
+property boundaries, pins for stands, blinds, cameras and more, hunt logs, a
+duck forecast, trail camera logs, GPS tracks, a stand schedule and phone
+alerts. It works with no signal at the ranch. See [docs/PLAN.md](docs/PLAN.md)
+for what's done and what's next.
 
 It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 1 (map, pins and boundaries).** There is no login yet, so
-everything is recorded as the built-in "Owner" user. Don't share the app with
-friends until Milestone 2 adds accounts.
+**Status: Milestone 5 of 7 done** (extras: trail cams, GPS tracks, stand
+schedule, alerts). Next: the duck forecast learns from your own hunt logs.
 
 ---
 
@@ -253,6 +253,34 @@ Database migrations run automatically when the app starts.
   offline**, on Wi-Fi. That saves satellite, topo and section lines around the
   property so they show with no signal. Property lines (tax parcels) always
   need a connection, because the state's terms don't allow storing them.
+- **Trail cameras:** tap a trail camera pin, then **Add camera pictures**.
+  Pick everything new from the SD card at once (on iPhone, from Files with an
+  SD card reader; on Android, from the card or Downloads). Each picture is
+  dated by the time the **camera** stamped on it, read as the property's time
+  zone, so check the camera's clock is right. You can tag the whole batch
+  (say, all **Hogs**) before adding. Tap a picture to see it full size, swipe
+  or use the arrows to flip through, and tap tags (Buck, Doe, Hogs...) for
+  what's in it. The chips above the pictures filter by tag.
+- **Stand schedule:** tap a stand or blind, and under **Who's hunting here**
+  choose a hunter, a day and morning, evening or all day, then **Book**. If
+  someone already has it then, you'll see a warning first (you can still
+  book, for example to share a big blind). **Menu > Stand schedule** shows
+  every booking from today on; double bookings are marked.
+- **GPS tracks:** the footprints button next to **Add pin** starts recording
+  your path; a bar at the top shows the distance and has **Stop**. Then name
+  it and choose Walk, Blood trail (drawn in red) or Other. The app has to stay
+  open on screen to record (the screen is kept on); locking the phone or
+  switching apps pauses recording, and it carries on when you come back,
+  even if the phone reloaded the app. **Menu > GPS tracks** lists them, can
+  hide them from the map, and **Show on map** zooms to one.
+- **Phone alerts:** **Menu > Phone alerts**, then switch on **Great duck day
+  alerts**. You get a notification when tomorrow or the day after rates
+  Great on any property, once per day. Turn it on separately on each phone.
+  iPhone needs iOS 16.4 or later and the app added to the home screen (not a
+  Safari tab). **Send a test** checks it works. It's free: the server makes
+  its own keys and sends through Apple's and Google's standard notification
+  service, which every phone already uses; the message is encrypted so only
+  your phone can read it.
 - **Updates:** after the server is updated, phones pick up the new version the
   next time the app is opened (sometimes it takes a second open).
 

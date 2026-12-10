@@ -34,6 +34,8 @@ services:
     environment:
       DATABASE_URL: postgres://okhunt:${POSTGRES_PASSWORD}@db:5432/okhunt
       TILE_USER_AGENT: ${TILE_USER_AGENT:-ok-hunt self-hosted map (private use)}
+      # Contact sent to Apple's / Google's push services with phone alerts.
+      PUSH_CONTACT: ${PUSH_CONTACT:-}
       # Duck forecast tuning (optional): uncomment this AND the volume line
       # below, and create predictor.json next to this file. See README.
       # PREDICTOR_CONFIG: /config/predictor.json

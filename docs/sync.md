@@ -105,3 +105,19 @@ Last-write-wins trusts each phone's clock. Phones set their clocks
 automatically, so in practice this is fine for a small group. A phone with a
 badly wrong clock could win or lose conflicts it shouldn't. The server logs
 every rejected edit, so nothing disappears silently.
+
+## Milestone 5 records
+- **GPS tracks** and **stand assignments** sync exactly like pins (their own
+  stores on the phone, `tracks` and `stand_assignments`, in the same outbox).
+  The phone's database went from version 1 to 2 to add them; `upgrade` in
+  `offline/db.ts` runs only the steps a phone hasn't run yet.
+- A **track** is one record: all its points travel together. On the server it
+  is a PostGIS `LineStringM` whose M value is each fix's time; the API sends
+  plain `[lng, lat, time]` arrays because GeoJSON has no place for M.
+- A track being **recorded** isn't a record yet: its points live in
+  `localStorage` until you stop and save, so a reload doesn't lose them.
+- **Double bookings are allowed** on purpose. Two phones with no signal can
+  both book the same stand; refusing one when it reconnects would quietly
+  drop it. Instead both stay, and the app marks them so the hunters decide.
+- **Photo tags** are part of the photo record (last-write-wins like a caption).
+- **Push subscriptions** never sync: they're server-only, one per phone.
