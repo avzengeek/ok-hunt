@@ -229,8 +229,9 @@ Database migrations run automatically when the app starts.
   sections and township/range). An orange dot on the button means an overlay
   is on. Your choices are remembered. **Appearance** (Auto, Light, Dark) is
   in the same sheet.
-- **Wind and scent:** in **Map layers**, switch on **Wind and scent**. Arrows
-  show which way the air is moving over the property, and a strip at the
+- **Wind and scent:** in **Map layers**, switch on **Wind and scent**. Thin white
+  streaks drift over the property the way the air is moving (faster when
+  it's windier), and a strip at the
   bottom shows the wind for the chosen hour; drag its slider through the
   next 48 hours. Every stand and blind gets a **scent cone**: the area
   downwind where your scent drifts (long and narrow in strong wind, a circle

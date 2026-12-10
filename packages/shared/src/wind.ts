@@ -106,24 +106,6 @@ export function windAt(hours: WindHour[], t: number): WindHour | null {
   return gap <= 90 * 60_000 ? best : null;
 }
 
-/**
- * A grid of points over a bounding box, for drawing wind arrows: about
- * `across` arrows across the wider side, with a margin around the edge.
- */
-export function arrowGrid(bbox: [number, number, number, number], across = 5): Position[] {
-  const [w, s, e, n] = bbox;
-  const midLat = rad((s + n) / 2);
-  const width = (e - w) * Math.cos(midLat);
-  const height = n - s;
-  const step = Math.max(width, height, 0.002) / across;
-  const stepLng = step / Math.cos(midLat);
-  const pts: Position[] = [];
-  for (let lat = s - step / 2; lat <= n + step / 2 + 1e-9; lat += step) {
-    for (let lng = w - stepLng / 2; lng <= e + stepLng / 2 + 1e-9; lng += stepLng) pts.push([lng, lat]);
-  }
-  return pts;
-}
-
 /** One sit (morning or evening) at a stand: when, and the wind then. */
 export interface StandSit {
   kind: 'morning' | 'evening';

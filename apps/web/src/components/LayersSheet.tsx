@@ -65,7 +65,7 @@ export function LayersSheet({ baseLayerId, overlayIds, onBaseLayer, onToggleOver
       <button type="button" role="switch" aria-checked={windOn} className={'toggle-row' + (windOn ? ' on' : '')} onClick={onToggleWind}>
         <span className="toggle-text">
           <span className="toggle-label">Wind and scent</span>
-          <span className="toggle-desc">Wind arrows hour by hour for the next 2 days, and where scent drifts from each stand and blind. Works offline.</span>
+          <span className="toggle-desc">Moving wind streaks hour by hour for the next 2 days, and where scent drifts from each stand and blind. Works offline.</span>
         </span>
         <span className="switch" aria-hidden />
       </button>

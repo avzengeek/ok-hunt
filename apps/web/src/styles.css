@@ -497,7 +497,7 @@ select.field-select {
   padding: 4px 4px 6px 14px; border-radius: var(--radius);
   background: var(--surface); box-shadow: var(--lift);
 }
-.wind-head { display: flex; align-items: center; gap: 2px; }
+.wind-head { display: flex; align-items: center; gap: 2px; user-select: none; -webkit-user-select: none; }
 .wind-now { flex: 1; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .wind-when { color: var(--ink-2); font-weight: 600; }
 .wind-what { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -518,3 +518,8 @@ select.field-select {
 .cone-stand { fill: var(--ink); }
 .fit-bad .cone { fill: var(--danger); opacity: 0.75; }
 .list-sub.bad { color: var(--danger); font-weight: 600; }
+/* Wind streaks canvas (map/windStreaks.ts): over the imagery, under the pins. */
+.wind-streaks {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none;
+  filter: drop-shadow(0 0 1px rgba(31, 42, 36, 0.6));
+}

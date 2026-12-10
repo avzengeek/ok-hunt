@@ -21,13 +21,12 @@ import {
 // Without this the map never finishes loading.
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { pinIconSvg } from '../pinIcons';
+import { WindStreaks } from './windStreaks';
 import type * as GeoJSON from 'geojson';
 import {
   OVERLAY_SOURCES,
   TILE_SOURCES,
   WIND_AWARE_PIN_TYPES,
-  arrowGrid,
-  downwind,
   pinTypeInfo,
   scentCone,
   windFit,
@@ -59,7 +58,7 @@ interface Props {
   selectedTrackId: string | null;
   /** The track being recorded right now, or null. */
   liveTrack: Position[] | null;
-  /** The wind to draw (arrows + scent cones), or null when the layer is off. */
+  /** The wind to draw (moving streaks + scent cones), or null when the layer is off. */
   wind: WindHour | null;
   onPinClick: (pin: Pin) => void;
   onMapClick: (lngLat: Position) => void;
@@ -106,7 +105,6 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
   sources.tracks = { type: 'geojson', data: EMPTY };
   sources.live = { type: 'geojson', data: EMPTY };
   sources['wind-cones'] = { type: 'geojson', data: EMPTY };
-  sources['wind-arrows'] = { type: 'geojson', data: EMPTY };
 
   return {
     version: 8,
@@ -161,45 +159,9 @@ function buildStyle(baseLayerId: string, overlayIds: string[]): StyleSpecificati
       // The track being recorded: orange (the "something is happening" color), dashed.
       { id: 'live-casing', type: 'line', source: 'live', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1f2a24', 'line-width': 7, 'line-opacity': 0.5 } },
       { id: 'live-line', type: 'line', source: 'live', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff6a13', 'line-width': 4 } },
-      // Wind arrows point the way the air is moving (downwind). Bigger = stronger.
-      { id: 'wind-arrows', type: 'symbol', source: 'wind-arrows',
-        layout: {
-          'icon-image': 'wind-arrow',
-          'icon-rotate': ['get', 'rotate'],
-          'icon-rotation-alignment': 'map',
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-          'icon-size': ['interpolate', ['linear'], ['get', 'mph'], 0, 0.6, 25, 1.4],
-        },
-        paint: { 'icon-opacity': ['case', ['<', ['get', 'mph'], 3], 0.45, 0.9] } },
       { id: 'draft-points', type: 'circle', source: 'draft', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#ffffff', 'circle-stroke-color': '#1f2a24', 'circle-stroke-width': 2 } },
     ],
   };
-}
-
-/** A white arrow with a dark edge, pointing up (north), drawn once on a
- *  canvas and handed to MapLibre as an image; the layer rotates it. */
-function arrowImage(): ImageData {
-  const size = 64; // drawn at 2x for sharp phones (pixelRatio: 2 below)
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d')!;
-  g.beginPath();
-  g.moveTo(32, 6);   // tip
-  g.lineTo(50, 30);
-  g.lineTo(38, 30);
-  g.lineTo(38, 58);  // tail
-  g.lineTo(26, 58);
-  g.lineTo(26, 30);
-  g.lineTo(14, 30);
-  g.closePath();
-  g.lineJoin = 'round';
-  g.lineWidth = 5;
-  g.strokeStyle = 'rgba(31, 42, 36, 0.85)';
-  g.stroke();
-  g.fillStyle = '#ffffff';
-  g.fill();
-  return g.getImageData(0, 0, size, size);
 }
 
 /** West, south, east, north edges of the property (or of the pins, if no
@@ -234,6 +196,7 @@ export function MapView(props: Props) {
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef(new Map<string, Marker>());
   const [loaded, setLoaded] = useState(false);
+  const streaksRef = useRef<WindStreaks | null>(null);
 
   // Callbacks change every render; keep the latest in a ref so map event
   // handlers registered once still call the current version.
@@ -268,12 +231,14 @@ export function MapView(props: Props) {
       const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
       attrib?.classList.remove('maplibregl-compact-show');
       attrib?.removeAttribute('open');
-      map.addImage('wind-arrow', arrowImage(), { pixelRatio: 2 });
+      streaksRef.current = new WindStreaks(map);
       setLoaded(true);
       propsRef.current.onReady(map);
     });
     mapRef.current = map;
     return () => {
+      streaksRef.current?.destroy();
+      streaksRef.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -335,21 +300,14 @@ export function MapView(props: Props) {
     );
   }, [props.liveTrack, loaded]);
 
-  // 2c''. Wind: arrows spread over the property, and a scent cone from
+  // 2c''. Wind: streaks drifting over the property, and a scent cone from
   // every stand and blind. It's one wind for the whole ranch (see WindPanel).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
     const w = props.wind;
-    const box = w && areaBox(props.boundary, props.pins);
-    (map.getSource('wind-arrows') as GeoJSONSource).setData(!w || !box ? EMPTY : {
-      type: 'FeatureCollection',
-      features: arrowGrid(box).map((p) => ({
-        type: 'Feature',
-        properties: { rotate: downwind(w.deg), mph: w.mph },
-        geometry: { type: 'Point', coordinates: p },
-      })),
-    });
+    // Moving streaks show the wind (see windStreaks.ts), over the property.
+    streaksRef.current?.set(w, w ? areaBox(props.boundary, props.pins) : null);
     (map.getSource('wind-cones') as GeoJSONSource).setData(!w ? EMPTY : {
       type: 'FeatureCollection',
       features: props.pins

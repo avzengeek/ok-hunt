@@ -3,7 +3,7 @@
 // fixes a track keeps (fieldwork.ts). No database needed.
 import { describe, expect, it } from 'vitest';
 import {
-  arrowGrid, destination, distanceM, readExifDate, scentCone, shouldKeepFix, standSits, upcomingHours, windAt, windFit, zonedTimeToUtc,
+  destination, distanceM, readExifDate, scentCone, shouldKeepFix, standSits, upcomingHours, windAt, windFit, zonedTimeToUtc,
   type Position, type TrackPoint, type WindHour,
 } from '@ok-hunt/shared';
 
@@ -142,12 +142,6 @@ describe('scent cones', () => {
     expect(upcomingHours(hours, t0 + 90 * 60_000, 2).map((h) => h.deg)).toEqual([10, 20]);
     expect(windAt(hours, t0 + 100 * 60_000)?.deg).toBe(20);
     expect(windAt(hours, t0 + 10 * 3600_000)).toBeNull();
-  });
-
-  it('spreads wind arrows over the property', () => {
-    const pts = arrowGrid([-97.06, 36.11, -97.04, 36.13], 4);
-    expect(pts.length).toBeGreaterThan(12);
-    expect(pts.length).toBeLessThan(60);
   });
 });
 

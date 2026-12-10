@@ -100,8 +100,9 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
 Free, no API keys, except eBird (a free key you create; its terms get checked
 before anything is built). Radar was considered and left out.
 
-9. ✅ **Wind:** **Map layers > Wind and scent** draws wind arrows over the
-   property (pointing where the air goes, bigger when stronger) with a
+9. ✅ **Wind:** **Map layers > Wind and scent** draws moving wind streaks over
+   the property (they drift the way the air goes, faster when stronger;
+   a still version for "reduce motion") with a
    slider over the next 48 hours. `GET /api/wind` reads the hourly weather
    the forecast job already saved (no new download, no key); the phone keeps
    a copy (IndexedDB `meta` store), so it works offline. **Scent cones** from

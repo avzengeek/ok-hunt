@@ -1,6 +1,6 @@
 // The wind layer's control strip, at the bottom of the map: the chosen
 // hour's wind in words, a slider over the next 48 hours, and the honest
-// limit of this data. The map itself draws the arrows and scent cones.
+// limit of this data. The map itself draws the wind streaks and scent cones.
 import { useState } from 'react';
 import { Info, X } from 'lucide-react';
 import { degreesToCompass, type WindHour } from '@ok-hunt/shared';
@@ -72,7 +72,7 @@ export function WindPanel({ hours, index, onIndex, timezone, fetchedAt, cached, 
       {about && (
         <div className="wind-about">
           <p>
-            Arrows show where the air is going. The shapes from each stand and blind show where your
+            The moving streaks show where the air is going; faster streaks mean stronger wind. The shapes from each stand and blind show where your
             scent drifts: <strong>red</strong> means that stand's good winds don't include this one.
           </p>
           <p>
