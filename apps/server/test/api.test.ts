@@ -20,7 +20,8 @@ import { forgetCachedKeys, type PushDeps } from '../src/push';
 import { sendGreatDayAlerts } from '../src/forecast/alerts';
 import { alertAdmins, collectHealth } from '../src/monitor';
 import { hashToken } from '../src/auth';
-import type { DayForecast } from '@ok-hunt/shared';
+import { sendPlanAlerts } from '../src/planAlerts';
+import { localDay, zonedTimeToUtc, type DayForecast } from '@ok-hunt/shared';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -493,8 +494,8 @@ describe.skipIf(!url)('API', () => {
       expect(log.pin_name).toBe('Slough blind');
       expect(log.created_by_name).toBe('Kai');
       expect(log.harvests).toEqual([
-        { species: 'Mallard', count: 3, sex: 'male', notes: '' },
-        { species: 'Gadwall', count: 1, sex: null, notes: '' },
+        { species: 'Mallard', count: 3, sex: 'male', notes: '', hunter_id: null },
+        { species: 'Gadwall', count: 1, sex: null, notes: '', hunter_id: null },
       ]);
       expect(log.waterfowl).toMatchObject({ ducks_seen: 120, flight_first_light: 'high', flight_afternoon: null, water_condition: 'partial_ice' });
     });
@@ -1010,6 +1011,77 @@ describe.skipIf(!url)('API', () => {
   });
 
   // ------------------------------------------------------------------ server health
+  describe('planning: seasons, harvest hunters, tomorrow\'s plan', () => {
+    it('stores seasons and sends them to phones', async () => {
+      const id = randomUUID();
+      const body = {
+        name: 'Deer gun', species: 'deer', start_date: '2026-11-21', end_date: '2026-12-06',
+        bag_limit: 6, limit_per: 'season', limit_sex: 'any', updated_at: at('2026-12-01T00:00:00Z'),
+      };
+      const put = await api({ method: 'PUT', url: `/api/seasons/${id}`, payload: body });
+      expect(put.statusCode).toBe(200);
+      expect(put.json().record).toMatchObject({ name: 'Deer gun', start_date: '2026-11-21', bag_limit: 6, notes: '' });
+      expect((await api({ method: 'GET', url: '/api/seasons' })).json()).toHaveLength(1);
+      const sync = (await api({ method: 'GET', url: '/api/sync?since=0' })).json();
+      expect(sync.seasons.map((x: { id: string }) => x.id)).toContain(id);
+      // Ends before it starts: refused.
+      const bad = await api({ method: 'PUT', url: `/api/seasons/${randomUUID()}`, payload: { ...body, end_date: '2026-11-01' } });
+      expect(bad.statusCode).toBe(400);
+      const del = await api({ method: 'DELETE', url: `/api/seasons/${id}`, payload: { deleted_at: at('2026-12-02T00:00:00Z') } });
+      expect(del.json().record.deleted_at).toBeTruthy();
+      expect((await api({ method: 'GET', url: '/api/seasons' })).json()).toHaveLength(0);
+    });
+
+    it('keeps who took each harvest', async () => {
+      const [me] = await sql`SELECT id FROM users WHERE username = 'kai'`;
+      const id = randomUUID();
+      const res = await api({
+        method: 'PUT', url: `/api/hunt-logs/${id}`,
+        payload: {
+          property_id: propertyId, hunt_date: '2026-11-25', species: ['deer'], updated_at: at('2026-12-01T00:00:00Z'),
+          harvests: [{ species: 'Buck', count: 1, sex: 'male', hunter_id: me.id }, { species: 'Doe' }],
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().record.harvests).toEqual([
+        { species: 'Buck', count: 1, sex: 'male', notes: '', hunter_id: me.id },
+        { species: 'Doe', count: 1, sex: null, notes: '', hunter_id: null },
+      ]);
+    });
+
+    it("sends tomorrow's plan in the evening, once, to phones that want it", async () => {
+      const [me] = await sql`SELECT id FROM users WHERE username = 'kai'`;
+      const ep = 'https://push.example/kai-phone';
+      const sub = { endpoint: ep, keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } };
+      await api({ method: 'PUT', url: '/api/push/subscription', payload: { ...sub, topics: ['plan'] } });
+
+      const pinId = randomUUID();
+      await api({ method: 'PUT', url: `/api/pins/${pinId}`, payload: pinBody({ type: 'stand', name: 'Plan stand', good_winds: ['NW'] }) });
+      const today = localDay(Date.now(), 'America/Chicago');
+      const tomorrow = localDay(Date.now(), 'America/Chicago', 1);
+      await api({
+        method: 'PUT', url: `/api/stand-assignments/${randomUUID()}`,
+        payload: { pin_id: pinId, user_id: me.id, hunt_date: tomorrow, period: 'am', updated_at: at('2026-12-01T00:00:00Z') },
+      });
+
+      // 3 PM: too early.
+      expect(await sendPlanAlerts(sql, push, new Date(zonedTimeToUtc(`${today}T15:00:00`, 'America/Chicago')))).toEqual([]);
+      const before = pushed.length;
+      const evening = new Date(zonedTimeToUtc(`${today}T19:30:00`, 'America/Chicago'));
+      expect(await sendPlanAlerts(sql, push, evening)).toEqual([{ property_id: propertyId, user_id: me.id }]);
+      expect(pushed.slice(before)).toHaveLength(1);
+      const msg = pushed.at(-1)!.msg;
+      expect(msg.title).toBe('Tomorrow at Test Ranch');
+      // The fake weather is a steady NW wind of about 13 mph: right for this stand.
+      expect(msg.body).toMatch(/^Plan stand, morning: NW 13 mph at \d{1,2}(:\d\d)? AM, good wind\. Legal light \d{1,2}(:\d\d)? AM\. Best forecast: \w+ [\d.]+ \(\w+\)\.$/);
+      expect(msg.url).toBe(`/?plan=1&property=${propertyId}`);
+      // An hour later: already sent.
+      expect(await sendPlanAlerts(sql, push, new Date(evening.getTime() + 3600_000))).toEqual([]);
+      await api({ method: 'DELETE', url: `/api/pins/${pinId}`, payload: { deleted_at: at('2026-12-09T00:00:00Z') } });
+      await api({ method: 'DELETE', url: '/api/push/subscription', payload: { endpoint: ep } });
+    });
+  });
+
   describe('server health', () => {
     const backup = (hoursAgo: number, ok = true, message = 'Restore test passed.') => sql`
       INSERT INTO backup_runs (started_at, ok, verified, file, db_bytes, photo_files, disk_free_bytes, disk_total_bytes, message)
