@@ -16,7 +16,8 @@ interface Props {
 
 export function PropertySheet({ property, saving, onSave, onDrawBoundary, onDelete, onToast, onClose }: Props) {
   const [name, setName] = useState(property?.name ?? '');
-  const [notes, setNotes] = useState(property?.notes ?? '');
+  // Notes are edited in Menu > Property notes; kept as they are here.
+  const notes = property?.notes ?? '';
   const [north, setNorth] = useState(property?.north_locations ?? DEFAULT_NORTH_LOCATIONS);
   // The defaults plus any custom spots this property already has.
   const spots = [...DEFAULT_NORTH_LOCATIONS, ...(property?.north_locations ?? []).filter(
@@ -34,8 +35,7 @@ export function PropertySheet({ property, saving, onSave, onDrawBoundary, onDele
         <label className="field-label" htmlFor="prop-name">Name</label>
         <input id="prop-name" value={name} maxLength={120} placeholder="e.g. The Ranch" onChange={(e) => setName(e.target.value)} />
 
-        <label className="field-label" htmlFor="prop-notes">Notes</label>
-        <textarea id="prop-notes" rows={3} value={notes} maxLength={5000} placeholder="Gate codes, landowner contact, rules…" onChange={(e) => setNotes(e.target.value)} />
+        <p className="hint" style={{ marginTop: 10 }}>Gate codes, rules and contacts go in Menu &gt; Property notes.</p>
 
         {property && (
           <>

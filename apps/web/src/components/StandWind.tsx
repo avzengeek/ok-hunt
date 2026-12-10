@@ -33,7 +33,7 @@ function sitTitle(s: StandSit, timezone: string) {
 
 /** A 44 px compass: N tick at the top, the stand in the middle, and the
  *  scent cone drawn the way the wind carries it. */
-function ConeIcon({ wind, fit }: { wind: WindHour; fit: WindFitLabel }) {
+export function ConeIcon({ wind, fit }: { wind: WindHour; fit: WindFitLabel }) {
   const calm = wind.mph < SCENT_CONE.calmBelowMph;
   const half = Math.max(SCENT_CONE.minHalfAngleDeg, SCENT_CONE.maxHalfAngleDeg - wind.mph * SCENT_CONE.halfAngleLossPerMph);
   const len = 8 + Math.min(1, wind.mph / 15) * 10; // 8–18 px

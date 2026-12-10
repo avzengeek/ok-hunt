@@ -1,5 +1,5 @@
 // The main menu: things that aren't on the map.
-import { Activity, Bell, CalendarDays, ChevronRight, CloudSun, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, Users } from 'lucide-react';
+import { Activity, Bell, CalendarDays, ChevronRight, ClipboardList, CloudSun, Footprints, KeyRound, LogOut, NotebookPen, RefreshCw, StickyNote, Sunrise, Users } from 'lucide-react';
 import type { SyncStatus } from '../offline/sync';
 import { syncText } from './SyncChip';
 import type { User } from '@ok-hunt/shared';
@@ -9,6 +9,9 @@ interface Props {
   user: User;
   onHuntLogs: () => void;
   onForecast: () => void;
+  onPlan: () => void;
+  onSeasons: () => void;
+  onNotes: () => void;
   onSchedule: () => void;
   onTracks: () => void;
   onAlerts: () => void;
@@ -21,7 +24,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, onAlerts, onUsers, onHealth, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
+export function MenuSheet({ user, onHuntLogs, onForecast, onPlan, onSeasons, onNotes, onSchedule, onTracks, onAlerts, onUsers, onHealth, onPassword, onSignOut, sync, onSyncNow, onClose }: Props) {
   const Row = ({ icon, label, onClick }: { icon: React.ReactNode; label: string; onClick: () => void }) => (
     <button type="button" className="menu-row" onClick={onClick}>
       {icon}
@@ -33,10 +36,13 @@ export function MenuSheet({ user, onHuntLogs, onForecast, onSchedule, onTracks, 
     <Sheet title="Menu" onClose={onClose}>
       <p className="hint">Signed in as {user.display_name}{user.role === 'admin' ? ' (admin)' : ''}.</p>
       <nav className="menu">
+        <Row icon={<Sunrise size={22} aria-hidden />} label="Tomorrow" onClick={onPlan} />
         <Row icon={<CloudSun size={22} aria-hidden />} label="Forecasts: ducks, deer, fish" onClick={onForecast} />
         <Row icon={<NotebookPen size={22} aria-hidden />} label="Hunt logs" onClick={onHuntLogs} />
         <Row icon={<CalendarDays size={22} aria-hidden />} label="Stand schedule" onClick={onSchedule} />
         <Row icon={<Footprints size={22} aria-hidden />} label="GPS tracks" onClick={onTracks} />
+        <Row icon={<ClipboardList size={22} aria-hidden />} label="Seasons and limits" onClick={onSeasons} />
+        <Row icon={<StickyNote size={22} aria-hidden />} label="Property notes" onClick={onNotes} />
         <Row icon={<Bell size={22} aria-hidden />} label="Phone alerts" onClick={onAlerts} />
         {user.role === 'admin' && <Row icon={<Users size={22} aria-hidden />} label="Hunters" onClick={onUsers} />}
         {user.role === 'admin' && <Row icon={<Activity size={22} aria-hidden />} label="Server health" onClick={onHealth} />}

@@ -32,6 +32,8 @@ import {
   type Prediction,
   type Property,
   type PropertyInput,
+  type Season,
+  type SeasonInput,
   type User,
   type WindForecast,
 } from '@ok-hunt/shared';
@@ -248,6 +250,23 @@ export async function deleteAssignment(id: string) {
   await write('stand_assignments', { id }, deleteEntry(`/api/stand-assignments/${id}`));
 }
 
+/** Seasons and bag limits (Milestone 10). Not tied to a property. */
+export async function listSeasons(): Promise<Season[]> {
+  const all = await (await db()).getAll('seasons');
+  return all.sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name));
+}
+
+export async function saveSeason(id: string, input: SeasonInput): Promise<Season> {
+  const old = await existing('seasons', id);
+  const { updated_at: _, ...fields } = input;
+  const record: Season = { ...meta(old, input.updated_at), ...fields, id };
+  return write('seasons', record, { method: 'PUT', url: `/api/seasons/${id}`, body: input });
+}
+
+export async function deleteSeason(id: string) {
+  await write('seasons', { id }, deleteEntry(`/api/seasons/${id}`));
+}
+
 /**
  * When was this picture taken? Best: the date the camera wrote inside the
  * JPEG (EXIF), read as the property's local time. It has to be read BEFORE
@@ -388,4 +407,15 @@ export async function getWind(propertyId: string): Promise<{ wind: WindForecast 
     const saved = (await (await db()).get('meta', key)) as WindForecast | undefined;
     return { wind: saved ?? null, cached: true };
   }
+}
+
+/**
+ * All three forecasts at once (for the Tomorrow screen). Each comes from the
+ * server when there's signal, else from the phone's saved copy; a missing
+ * one is null.
+ */
+export async function getAllPredictions(propertyId: string): Promise<Record<ForecastSpecies, Prediction | null>> {
+  const [duck, deer, fish] = await Promise.all((['duck', 'deer', 'fish'] as const).map((s) =>
+    getPrediction(propertyId, s).then((r) => r.prediction, () => null)));
+  return { duck, deer, fish };
 }

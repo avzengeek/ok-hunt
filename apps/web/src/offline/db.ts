@@ -5,13 +5,13 @@
 // edits made on this phone that the server hasn't seen yet (the outbox).
 // See docs/sync.md for the whole picture.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { HuntLog, Photo, Pin, Prediction, Property, StandAssignment, Track, User } from '@ok-hunt/shared';
+import type { HuntLog, Photo, Pin, Prediction, Property, Season, StandAssignment, Track, User } from '@ok-hunt/shared';
 
 /** The record stores that sync with the server, named like the API's. */
-export type RecordStore = 'properties' | 'pins' | 'hunt_logs' | 'photos' | 'tracks' | 'stand_assignments';
+export type RecordStore = 'properties' | 'pins' | 'hunt_logs' | 'photos' | 'tracks' | 'stand_assignments' | 'seasons';
 
 /** Every store that the sync download fills. */
-export const SYNCED_STORES = ['properties', 'pins', 'hunt_logs', 'photos', 'tracks', 'stand_assignments', 'users'] as const;
+export const SYNCED_STORES = ['properties', 'pins', 'hunt_logs', 'photos', 'tracks', 'stand_assignments', 'seasons', 'users'] as const;
 
 /**
  * One edit waiting to be sent. Sent in order (first in, first out), because
@@ -36,6 +36,7 @@ interface OkHuntDB extends DBSchema {
   photos: { key: string; value: Photo };
   tracks: { key: string; value: Track };
   stand_assignments: { key: string; value: StandAssignment };
+  seasons: { key: string; value: Season };
   users: { key: string; value: User };
   /** Latest duck forecast per property, keyed by property id. */
   predictions: { key: string; value: Prediction };
@@ -54,7 +55,7 @@ export function db(): Promise<DB> {
   // Changing the stores means bumping the version number and adding a step
   // to `upgrade`. A phone runs every step it hasn't run yet, in order:
   // a new install runs them all, a phone on version 1 runs only step 2.
-  dbPromise ??= openDB<OkHuntDB>('okhunt', 2, {
+  dbPromise ??= openDB<OkHuntDB>('okhunt', 3, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         for (const name of ['properties', 'pins', 'hunt_logs', 'photos', 'users'] as const) {
@@ -69,6 +70,10 @@ export function db(): Promise<DB> {
         // Milestone 5. They fill on the next full download (every app open).
         d.createObjectStore('tracks', { keyPath: 'id' });
         d.createObjectStore('stand_assignments', { keyPath: 'id' });
+      }
+      if (oldVersion < 3) {
+        // Milestone 10: seasons and bag limits.
+        d.createObjectStore('seasons', { keyPath: 'id' });
       }
     },
     // An older copy of the app (another tab, or the page from before an

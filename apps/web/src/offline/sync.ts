@@ -65,7 +65,7 @@ export async function countPending() {
 
 const LABEL: Record<RecordStore, string> = {
   properties: 'property', pins: 'pin', hunt_logs: 'hunt log', photos: 'photo',
-  tracks: 'GPS track', stand_assignments: 'stand assignment',
+  tracks: 'GPS track', stand_assignments: 'stand assignment', seasons: 'season',
 };
 
 /**

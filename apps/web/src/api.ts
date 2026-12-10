@@ -13,6 +13,7 @@ import type {
   PhotoInput,
   Pin,
   PinInput,
+  AlertTopic,
   ForecastSpecies,
   Health,
   Prediction,
@@ -120,10 +121,10 @@ export const api = {
   // ---- phone alerts ----
   pushKey: () => request<{ publicKey: string }>('GET', '/api/push/key'),
   /** Left out, `topics` keeps what the server has for this phone. */
-  pushSubscribe: (sub: PushSubscriptionJSON, topics?: ForecastSpecies[]) =>
+  pushSubscribe: (sub: PushSubscriptionJSON, topics?: AlertTopic[]) =>
     request<{ ok: true }>('PUT', '/api/push/subscription', { ...sub, ...(topics ? { topics } : {}) }),
   pushTopics: (endpoint: string) =>
-    request<{ topics: ForecastSpecies[] | null }>('GET', `/api/push/subscription?endpoint=${encodeURIComponent(endpoint)}`),
+    request<{ topics: AlertTopic[] | null }>('GET', `/api/push/subscription?endpoint=${encodeURIComponent(endpoint)}`),
   pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscription', { endpoint }),
   /** Admins: backups, disk space, forecasts. */
   adminHealth: () => request<Health>('GET', '/api/admin/health'),

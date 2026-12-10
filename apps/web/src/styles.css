@@ -573,3 +573,54 @@ select.field-select {
 /* Menu rows read like the labels on a device's buttons. */
 .menu-row { font-family: var(--cond); font-size: 1.25rem; font-weight: 600; }
 .signin .actions + .hint, .signin .btn + .hint { margin-top: 14px; }
+.harvest-who { grid-column: 1 / -1; }
+
+/* ---- Milestone 10: Tomorrow, seasons, property notes ---- */
+
+/* Forecast tiles, best first. The best one gets the orange edge. */
+.plan-scores { display: flex; gap: 8px; margin: 4px 0 14px; }
+.plan-score {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 4px; border: 1px solid var(--line); border-radius: var(--radius);
+  font-family: var(--cond); font-size: 1.1rem; font-weight: 600;
+}
+.plan-score.best { border: 2px solid var(--accent); }
+
+/* Sunrise, sunset and legal hours: label left, time right, one per row. */
+.plan-light { margin: 0 0 8px; border-top: 1px solid var(--line); }
+.plan-light div {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.plan-light dt { color: var(--ink-2); }
+.plan-light dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* One small cone per sit (morning and evening for an all-day sit). */
+.plan-cones { display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
+.plan-cones .cone-icon { width: 36px; height: 36px; flex-basis: 36px; }
+
+/* Limit warnings: a colored bar on the left says how close. */
+.plan-limits, .tally { list-style: none; margin: 0; padding: 0; }
+.plan-limits li { padding: 10px 12px; margin-bottom: 6px; border-left: 4px solid var(--line); background: var(--well); border-radius: var(--radius); }
+.limit-near { border-left-color: var(--accent) !important; }
+.limit-at, .limit-over { border-left-color: var(--danger) !important; }
+.plan-limits .limit-over b, .tally .limit-over .tally-n { color: var(--danger); }
+
+/* A season: its row, then who has taken what. */
+.season { margin-bottom: 10px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 12px 8px; }
+.season > .list-row { border-bottom: 1px solid var(--line); }
+.tally li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 8px 0 8px 10px; border-left: 4px solid transparent; border-bottom: 1px solid var(--line);
+}
+.tally li:last-child { border-bottom: 0; }
+.tally-n { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.tally-n small { font-weight: 400; color: var(--ink-2); }
+.season .hint { margin: 8px 0 0; }
+
+/* Gate codes and rules: big, and line breaks kept as typed. */
+.notes-text {
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: 1.15rem; line-height: 1.5;
+  padding: 12px; background: var(--well); border-radius: var(--radius);
+}

@@ -345,7 +345,7 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
         {/* ---------------- harvest ---------------- */}
         <div className="section-head">
           <h3>Harvest</h3>
-          <button type="button" className="btn small" onClick={() => setHarvests((h) => [...h, { species: '', count: 1, sex: null, notes: '' }])}>
+          <button type="button" className="btn small" onClick={() => setHarvests((h) => [...h, { species: '', count: 1, sex: null, notes: '', hunter_id: null }])}>
             <Plus size={18} aria-hidden /> Add
           </button>
         </div>
@@ -373,6 +373,16 @@ export function HuntLogSheet({ log, propertyId, propertyCenter, pins, defaultPin
                 onClick={() => setHarvests((list) => list.filter((_, j) => j !== i))}>
                 <Trash2 size={20} aria-hidden />
               </button>
+              {/* With more than one hunter, say whose it is: bag limits are per hunter. */}
+              {hunterIds.length > 1 && (
+                <select aria-label="Taken by" className="field-select harvest-who" value={h.hunter_id ?? ''}
+                  onChange={(e) => setH({ hunter_id: e.target.value || null })}>
+                  <option value="">Taken by…</option>
+                  {hunterIds.map((id) => (
+                    <option key={id} value={id}>{users.find((u) => u.id === id)?.display_name ?? 'Hunter'}</option>
+                  ))}
+                </select>
+              )}
             </div>
           );
         })}

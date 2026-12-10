@@ -45,6 +45,9 @@ import { RecordingBar, TrackSheet, TracksSheet, trackTitle, useRecorder, type Tr
 import { AlertsSheet } from './components/AlertsSheet';
 import { HealthSheet } from './components/HealthSheet';
 import { WindPanel } from './components/WindPanel';
+import { PlanSheet } from './components/PlanSheet';
+import { SeasonsSheet } from './components/SeasonsSheet';
+import { NotesSheet } from './components/NotesSheet';
 import { refreshSubscription } from './alerts';
 import { resumeRecording, startRecording, stopRecording } from './tracks/recorder';
 import { Footprints, Layers, LocateFixed, Maximize2, Menu, Plus, Undo2 } from 'lucide-react';
@@ -97,6 +100,9 @@ type Panel =
   | { kind: 'tracks' }
   | { kind: 'track'; draft: TrackDraft }
   | { kind: 'alerts' }
+  | { kind: 'plan' }
+  | { kind: 'seasons' }
+  | { kind: 'notes' }
   | { kind: 'health' };
 
 export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) {
@@ -165,6 +171,13 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
       const which = params.get('species') ?? 'duck';
       if ((FORECAST_SPECIES_KEYS as readonly string[]).includes(which)) setSpecies(which as ForecastSpecies);
       setPanel({ kind: 'forecast' });
+      history.replaceState(null, '', '/');
+    }
+    // Opened from the evening "tomorrow's plan" notification.
+    if (params.get('plan')) {
+      const planFor = params.get('property');
+      if (planFor) setPropertyId(planFor);
+      setPanel({ kind: 'plan' });
       history.replaceState(null, '', '/');
     }
     // Opened from a "server needs attention" notification (admins).
@@ -784,6 +797,9 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
           user={user}
           onHuntLogs={() => setPanel({ kind: 'logs' })}
           onForecast={() => setPanel({ kind: 'forecast' })}
+          onPlan={() => setPanel({ kind: 'plan' })}
+          onSeasons={() => setPanel({ kind: 'seasons' })}
+          onNotes={() => setPanel({ kind: 'notes' })}
           onSchedule={() => setPanel({ kind: 'schedule' })}
           onTracks={() => setPanel({ kind: 'tracks' })}
           onAlerts={() => setPanel({ kind: 'alerts' })}
@@ -875,6 +891,28 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
             if (!panel.draft.isNew) setPanel({ kind: 'tracks' });
             else if (confirm('Throw away this recording without saving?')) setPanel(null);
           }}
+        />
+      )}
+      {panel?.kind === 'plan' && property && (
+        <PlanSheet
+          property={property}
+          pins={pins}
+          me={user}
+          onOpenPin={openPinById}
+          onSchedule={() => setPanel({ kind: 'schedule' })}
+          onSeasons={() => setPanel({ kind: 'seasons' })}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === 'seasons' && <SeasonsSheet me={user} onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
+      {panel?.kind === 'notes' && property && (
+        <NotesSheet
+          property={property}
+          onSave={async (notes) => {
+            await store.saveProperty(property.id, propertyInput(property, { notes }));
+            showToast('Notes saved.');
+          }}
+          onClose={() => setPanel({ kind: 'menu' })}
         />
       )}
       {panel?.kind === 'alerts' && <AlertsSheet onToast={showToast} onClose={() => setPanel({ kind: 'menu' })} />}
