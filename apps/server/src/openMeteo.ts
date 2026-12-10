@@ -64,3 +64,42 @@ export async function fetchDailyLows(
     tmin_c: list[i]?.daily?.temperature_2m_min ?? [],
   }));
 }
+
+// ---- Past weather (for rebuilding old days' forecasts, Milestone 6) ----
+
+/** Dates older than this come from the archive API; newer ones from the
+ *  forecast API, which keeps about 3 months and is more up to date (the
+ *  archive runs ~5 days behind). */
+const ARCHIVE_AFTER_DAYS = 60;
+
+function pastBase(start: string) {
+  const age = (Date.now() - Date.parse(`${start}T00:00:00Z`)) / 86400_000;
+  return age > ARCHIVE_AFTER_DAYS ? ARCHIVE_URL : FORECAST_URL;
+}
+
+/** Hourly weather at one spot from `start` to `end` (YYYY-MM-DD, inclusive). */
+export async function fetchHourlyRange(fetchFn: typeof fetch, lat: number, lon: number, start: string, end: string): Promise<HourlyWeather> {
+  const url = `${pastBase(start)}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
+    `&hourly=${HOURLY_VARS.join(',')}&wind_speed_unit=ms&timezone=GMT&start_date=${start}&end_date=${end}`;
+  const data = await fetchJson<{ hourly?: RawHourly }>(fetchFn, url);
+  if (!data.hourly?.time?.length) throw new HttpError(502, 'The weather service sent no past weather.');
+  return toHourlyWeather(data.hourly);
+}
+
+/** Daily lows at several places from `start` to `end`. */
+export async function fetchDailyLowsRange(
+  fetchFn: typeof fetch,
+  places: { name: string; lat: number; lon: number }[],
+  timezone: string,
+  start: string,
+  end: string,
+): Promise<NorthDaily[]> {
+  if (!places.length) return [];
+  const url = `${pastBase(start)}?latitude=${places.map((p) => p.lat.toFixed(2)).join(',')}` +
+    `&longitude=${places.map((p) => p.lon.toFixed(2)).join(',')}` +
+    `&daily=temperature_2m_min&timezone=${encodeURIComponent(timezone)}&start_date=${start}&end_date=${end}`;
+  type One = { daily?: { time: string[]; temperature_2m_min: (number | null)[] } };
+  const data = await fetchJson<One | One[]>(fetchFn, url);
+  const list = Array.isArray(data) ? data : [data];
+  return places.map((p, i) => ({ name: p.name, dates: list[i]?.daily?.time ?? [], tmin_c: list[i]?.daily?.temperature_2m_min ?? [] }));
+}

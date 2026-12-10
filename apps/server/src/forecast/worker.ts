@@ -12,11 +12,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { FastifyBaseLogger } from 'fastify';
-import { mergeConfig, predictDays, type PredictorConfig } from '@ok-hunt/shared';
+import { applyLearning, mergeConfig, predictDays, type PredictorConfig } from '@ok-hunt/shared';
 import type { Sql } from '../db';
 import { fetchDailyLows, fetchForecastHourly } from '../openMeteo';
 import type { PushDeps } from '../push';
 import { sendGreatDayAlerts } from './alerts';
+import { backfillDayScores, loadModel, saveDayScore } from './learning';
 
 export interface ForecastDeps {
   fetchFn: typeof fetch;
@@ -73,6 +74,8 @@ export async function refreshProperty(sql: Sql, deps: ForecastDeps, propertyId: 
       VALUES (${p.id}, ${now}, ${now}, ${deps.configHash}, ${tx.json(days as never)})
       RETURNING id`;
   });
+  // Keep today's score for good: learning compares it with the hunt logs.
+  if (days[0]?.date === localToday(now, p.timezone)) await saveDayScore(sql, p.id, days[0], 'forecast', deps.configHash);
   return { id: row.id as string, days };
 }
 
@@ -100,8 +103,16 @@ export function startForecastWorker(sql: Sql, deps: ForecastDeps, push: PushDeps
         try {
           const result = await refreshProperty(sql, deps, p.id);
           log.info({ property: p.name }, 'Duck forecast updated');
+          // Hunted days with no stored score yet: rebuild from past weather.
+          const rebuilt = await backfillDayScores(sql, deps, p.id).catch((err: Error) => {
+            log.warn({ property: p.name, err: err.message }, 'Could not rebuild past forecasts');
+            return 0;
+          });
+          if (rebuilt) log.info({ property: p.name, days: rebuilt }, 'Rebuilt past forecasts for hunt logs');
           if (result) {
-            for (const a of await sendGreatDayAlerts(sql, push, p.id, result.days)) {
+            // Alerts use the forecast WITH what the hunt logs taught it.
+            const learned = applyLearning(result.days, await loadModel(sql, p.id, deps.config), deps.config);
+            for (const a of await sendGreatDayAlerts(sql, push, p.id, learned)) {
               log.info({ property: p.name, day: a.date, ...a.report }, 'Great-day alert sent');
             }
           }

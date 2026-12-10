@@ -15,6 +15,7 @@ import { ensureOwnerUser } from '../src/users';
 import { buildApp } from '../src/app';
 import { tileBbox } from '../src/routes/tiles';
 import { loadPredictorConfig } from '../src/forecast/worker';
+import { backfillDayScores } from '../src/forecast/learning';
 import { forgetCachedKeys, type PushDeps } from '../src/push';
 import { sendGreatDayAlerts } from '../src/forecast/alerts';
 import type { DayForecast } from '@ok-hunt/shared';
@@ -674,6 +675,45 @@ describe.skipIf(!url)('API', () => {
       expect(forecastCalls).toHaveLength(2);
       const res = await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}` });
       expect(res.json().prediction.days).toHaveLength(7);
+    });
+
+    it("keeps today's score for learning", async () => {
+      const rows = await sql`SELECT to_char(day, 'YYYY-MM-DD') AS day, source, score FROM day_scores WHERE property_id = ${propertyId}`;
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
+      const p = (await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}` })).json().prediction;
+      // Stored BEFORE learning: the general rules' score for today.
+      expect(rows).toEqual([{ day: today, source: 'forecast', score: p.days[0].base_score }]);
+    });
+
+    it('learns from logged duck hunts, rebuilding past days from old weather', async () => {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
+      const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date(Date.now() - 86400_000));
+      const duckLog = (hunt_date: string, ducks_seen: number) => api({
+        method: 'PUT', url: `/api/hunt-logs/${randomUUID()}`,
+        payload: {
+          property_id: propertyId, hunt_date, species: ['waterfowl'], updated_at: at('2026-12-09T00:00:00Z'),
+          waterfowl: { flight_first_light: 'high', ducks_seen },
+        },
+      });
+      expect((await duckLog(today, 120)).statusCode).toBe(200);
+      expect((await duckLog(yesterday, 150)).statusCode).toBe(200);
+
+      // Yesterday has no stored score: the worker rebuilds it from past weather.
+      const calls = forecastCalls.length;
+      expect(await backfillDayScores(sql, { fetchFn: fakeForecast(forecastCalls), ...loadPredictorConfig() }, propertyId)).toBe(1);
+      expect(forecastCalls.slice(calls).every((u) => u.includes('start_date='))).toBe(true);
+      const [hist] = await sql`SELECT source FROM day_scores WHERE property_id = ${propertyId} AND day = ${yesterday}`;
+      expect(hist.source).toBe('history');
+      // Nothing left to rebuild.
+      expect(await backfillDayScores(sql, { fetchFn: fakeForecast(forecastCalls), ...loadPredictorConfig() }, propertyId)).toBe(0);
+
+      const p = (await api({ method: 'GET', url: `/api/predictions?property_id=${propertyId}` })).json().prediction;
+      expect(p.learning.hunts).toBe(2);
+      expect(p.learning.overall).toBeGreaterThan(0); // both hunts beat a forecast of ~7
+      const day = p.days[1];
+      expect(day.score).toBeGreaterThan(day.base_score);
+      expect(day.factors.at(-1)).toMatchObject({ key: 'your_logs' });
+      expect(day.factors.at(-1).text).toMatch(/^Your hunt logs \(2 hunts\)/);
     });
   });
 
