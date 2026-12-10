@@ -141,3 +141,27 @@ export interface PushMessage {
   /** Same tag = the new notification replaces the old one. */
   tag?: string;
 }
+
+// ------------------------------------------------------------------ recording a track
+
+/** Fixes less precise than this (meters) are skipped: under trees a phone can be 100 m off. */
+export const MAX_FIX_ACCURACY_M = 35;
+/** Keep a fix only after moving this far, so standing still doesn't pile up points. */
+export const MIN_STEP_M = 8;
+/** Faster than this (m/s, ~55 mph) between fixes is a GPS glitch, not a hunter. */
+export const MAX_SPEED_MS = 25;
+
+/**
+ * Should a new GPS fix be added to the track being recorded?
+ * `distance` is passed in (lineLengthM / distanceM from geo.ts) to keep this
+ * file free of map math.
+ */
+export function shouldKeepFix(prev: TrackPoint | undefined, next: TrackPoint, accuracyM: number, distance: (a: TrackPoint, b: TrackPoint) => number) {
+  if (!(accuracyM <= MAX_FIX_ACCURACY_M)) return false;
+  if (!prev) return true;
+  if (next[2] < prev[2]) return false;
+  const d = distance(prev, next);
+  if (d < MIN_STEP_M) return false;
+  const seconds = Math.max(1, next[2] - prev[2]);
+  return d / seconds <= MAX_SPEED_MS;
+}

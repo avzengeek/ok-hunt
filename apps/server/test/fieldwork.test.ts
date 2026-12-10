@@ -1,7 +1,8 @@
-// Tests for reading a trail camera photo's date (packages/shared/src/exif.ts),
-// using tiny hand-built JPEG headers. No database needed.
+// Tests for the small field helpers in the shared package: a trail camera
+// photo's date (exif.ts, using tiny hand-built JPEG headers) and which GPS
+// fixes a track keeps (fieldwork.ts). No database needed.
 import { describe, expect, it } from 'vitest';
-import { readExifDate, zonedTimeToUtc } from '@ok-hunt/shared';
+import { distanceM, readExifDate, shouldKeepFix, zonedTimeToUtc, type TrackPoint } from '@ok-hunt/shared';
 
 /**
  * A JPEG start (FF D8), an EXIF segment, then the start of the image data.
@@ -63,5 +64,27 @@ describe('zonedTimeToUtc', () => {
     expect(zonedTimeToUtc('2026-11-01T06:00:00', 'America/Chicago')).toBe('2026-11-01T12:00:00.000Z');
     // 8 Mar 2026: clocks spring forward at 2 am. 6 am is CDT.
     expect(zonedTimeToUtc('2026-03-08T06:00:00', 'America/Chicago')).toBe('2026-03-08T11:00:00.000Z');
+  });
+});
+
+
+describe('shouldKeepFix', () => {
+  const a: TrackPoint = [-97.055, 36.12, 1000];
+  // 0.0001° of latitude is about 11 m.
+  const step = (dLat: number, dt: number): TrackPoint => [a[0], a[1] + dLat, a[2] + dt];
+
+  it('keeps the first good fix, skips imprecise ones', () => {
+    expect(shouldKeepFix(undefined, a, 10, distanceM)).toBe(true);
+    expect(shouldKeepFix(undefined, a, 80, distanceM)).toBe(false);
+    expect(shouldKeepFix(undefined, a, NaN, distanceM)).toBe(false);
+  });
+
+  it('skips fixes while standing still and keeps them once walking', () => {
+    expect(shouldKeepFix(a, step(0.00003, 30), 5, distanceM)).toBe(false); // ~3 m
+    expect(shouldKeepFix(a, step(0.0001, 10), 5, distanceM)).toBe(true);   // ~11 m
+  });
+
+  it('skips jumps no hunter could make', () => {
+    expect(shouldKeepFix(a, step(0.01, 5), 5, distanceM)).toBe(false); // 1.1 km in 5 s
   });
 });

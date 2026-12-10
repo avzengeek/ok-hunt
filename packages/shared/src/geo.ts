@@ -50,3 +50,22 @@ export function boundaryAcres(b: BoundaryGeometry): number {
   }
   return Math.round((m2 / SQ_M_PER_ACRE) * 10) / 10;
 }
+
+/**
+ * Distance in meters between two [lng, lat] points along the earth's surface
+ * (the "haversine" formula). Close enough to PostGIS for anything on a ranch.
+ */
+export function distanceM(a: readonly number[], b: readonly number[]): number {
+  const rad = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * rad;
+  const dLng = (b[0] - a[0]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
+}
+
+/** Length in meters of a line through the given points. */
+export function lineLengthM(points: readonly (readonly number[])[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += distanceM(points[i - 1], points[i]);
+  return total;
+}
