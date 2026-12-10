@@ -123,7 +123,11 @@ export async function makeIcons(logoFile: string, background: string): Promise<I
  */
 export async function brandingRoutes(app: FastifyInstance, dir: string | undefined, background: string) {
   const logoFile = findLogo(dir);
-  if (!logoFile) return;
+  if (!logoFile) {
+    // Say so, so "why isn't my logo showing?" has an answer in the logs.
+    if (dir) app.log.info(`No custom logo: no ${LOGO_FILES.join(' / ')} in ${dir}. Using the built-in icons.`);
+    return;
+  }
   let icons: IconSet;
   try {
     icons = await makeIcons(logoFile, background);
