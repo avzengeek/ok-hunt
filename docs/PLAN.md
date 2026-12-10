@@ -87,6 +87,37 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
 8. **Ops:** automated DB + photo backups with a tested restore, monitoring,
    fresh-server README.
 
+### Added December 2026 (after Milestone 7)
+Free, no API keys, except eBird (a free key you create; its terms get checked
+before anything is built). Radar was considered and left out.
+
+9. **Wind:** a **Wind** map layer: an arrow and speed for the property,
+   hour by hour, with a time slider over the next 48 hours (from the forecast
+   already downloaded, so it works offline). **Scent cones** from every
+   stand and blind showing where your scent drifts at the chosen hour, so
+   "will this stand get winded?" is visible on the map; tap a stand for its
+   morning and evening cones. Honest limit, shown in the app: free weather
+   models work on a ~3 km grid, so the ranch gets one wind; they don't see
+   wind bending around hills, timber or creek bottoms.
+10. **Planning:** a **Tomorrow** screen: the best forecast of the three, who's
+    booked where, each booked stand's wind (good / workable / bad) and cone,
+    sunrise, sunset and legal hours; optional evening phone alert with the
+    plan. **Season tracker:** seasons and limits you enter each year (they
+    change yearly, so nothing is hard-coded), harvests counted from the hunt
+    logs per hunter and season, with a warning near a limit. **Property
+    notes:** gate codes, rules, "don't drive the north pasture when wet",
+    saved on the phone for no-signal use.
+11. **Field tools:** **blood trail helper**: while recording a track, one tap
+    drops "shot from", "first blood", "last blood" and "recovered" markers,
+    with the distance between them. **Feeder and food plot log**: fills,
+    battery changes, plantings; a reminder when a feeder is probably empty
+    (from its capacity and how fast it emptied before).
+12. **Smarter:** **trail camera patterns** (charts from tagged pictures:
+    which hours, which cameras, before / after fronts). **Deer and fish
+    learning** from hunt logs, like ducks (best after a season of logs).
+    **eBird** recent duck sightings near the ranch (optional; needs your free
+    eBird key, added only after checking eBird's terms allow it).
+
 ## Duck predictor (summary, built in M3)
 Each day starts at 5 and factors add or subtract, clamped to 1–10 (Poor / Fair
 / Good / Great). The defaults below will live in one commented config file:
