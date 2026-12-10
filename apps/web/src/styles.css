@@ -187,7 +187,11 @@ select {
 .crosshair::after { top: 21px; left: 0; height: 2px; width: 44px; }
 
 /* ---------- pin markers ---------- */
-.pin-marker { position: relative; display: block; padding: 0; border: 0; background: none; }
+/* Map pins. Don't set position here: MapLibre places each marker with
+   position: absolute plus a transform. Overriding it (relative) stacked the
+   pins in page flow, so each one sat lower than the last and seemed to
+   drift and change size when zooming. */
+.pin-marker { padding: 0; border: 0; background: none; }
 .pin-dot {
   display: grid; place-items: center;
   width: 38px; height: 38px; border-radius: 50%;
