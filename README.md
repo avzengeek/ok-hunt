@@ -10,8 +10,9 @@ It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 8 done** (nightly backups with a restore test, server
-health alerts). Next: the wind map layer and scent cones (Milestone 9).
+**Status: Milestone 9 done** (wind map layer with a 48-hour slider, scent
+cones from stands and blinds). Next: the Tomorrow screen, season tracker and
+property notes (Milestone 10).
 
 ---
 
@@ -228,6 +229,19 @@ Database migrations run automatically when the app starts.
   sections and township/range). An orange dot on the button means an overlay
   is on. Your choices are remembered. **Appearance** (Auto, Light, Dark) is
   in the same sheet.
+- **Wind and scent:** in **Map layers**, switch on **Wind and scent**. Arrows
+  show which way the air is moving over the property, and a strip at the
+  bottom shows the wind for the chosen hour; drag its slider through the
+  next 48 hours. Every stand and blind gets a **scent cone**: the area
+  downwind where your scent drifts (long and narrow in strong wind, a circle
+  when it's calm). A red cone means that wind isn't one of the stand's good
+  winds. Tap a stand to see **Wind at this spot**: the next mornings and
+  evenings with the wind and whether it suits the stand; tap one to see it
+  on the map. It uses the forecast already on the phone, so it works with
+  no signal. **Limit:** free weather models use a grid about 3 km wide, so
+  this is one wind for the whole ranch; it can't show wind bending around
+  hills, timber or creek bottoms, or thermals at dawn and dusk. Check with a
+  puffer bottle on stand.
 - **Log a hunt:** tap the pin you hunted, then **Log a hunt**, or use **Menu >
   Hunt logs > New hunt log**. Fill in times, who hunted, and what you were
   after. **Fill from weather** looks up wind, temperature, pressure, clouds and

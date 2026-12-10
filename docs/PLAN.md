@@ -100,14 +100,18 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
 Free, no API keys, except eBird (a free key you create; its terms get checked
 before anything is built). Radar was considered and left out.
 
-9. **Wind:** a **Wind** map layer: an arrow and speed for the property,
-   hour by hour, with a time slider over the next 48 hours (from the forecast
-   already downloaded, so it works offline). **Scent cones** from every
-   stand and blind showing where your scent drifts at the chosen hour, so
-   "will this stand get winded?" is visible on the map; tap a stand for its
-   morning and evening cones. Honest limit, shown in the app: free weather
-   models work on a ~3 km grid, so the ranch gets one wind; they don't see
-   wind bending around hills, timber or creek bottoms.
+9. ✅ **Wind:** **Map layers > Wind and scent** draws wind arrows over the
+   property (pointing where the air goes, bigger when stronger) with a
+   slider over the next 48 hours. `GET /api/wind` reads the hourly weather
+   the forecast job already saved (no new download, no key); the phone keeps
+   a copy (IndexedDB `meta` store), so it works offline. **Scent cones** from
+   every stand and blind: long and narrow in strong wind, short and wide in
+   light wind, a circle when calm (shape in `packages/shared/src/wind.ts`);
+   red when the wind isn't one of that stand's good winds. Each stand's pin
+   sheet lists its next mornings and evenings (an hour after sunrise, an
+   hour before sunset) with a small cone drawing and the fit; tapping one
+   shows that hour on the map. The ~3 km grid limit is explained in the
+   app (the info button on the wind strip).
 10. **Planning:** a **Tomorrow** screen: the best forecast of the three, who's
     booked where, each booked stand's wind (good / workable / bad) and cone,
     sunrise, sunset and legal hours; optional evening phone alert with the
