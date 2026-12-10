@@ -1,50 +1,65 @@
-/* Minimal field style.
-   - The map is the hero; interface pieces are flat white surfaces that stay
-     out of the way and read well in direct sunlight.
-   - One accent: hunter orange, used only for the main action and the
-     property boundary. Everything else is spruce ink on white.
-   - Line icons, no emoji. Sentence-case labels.
+/* Field gear style.
+   The app should feel like a piece of hunting kit (a rangefinder, a GPS
+   unit), not a website: olive drab and sand panels, a sign-style typeface,
+   square-cornered hardware buttons with an edge you can see, and big
+   condensed numbers for the readouts (forecast score, wind).
+   - Blaze orange means "act": the main button, the property line, a Great day.
+   - Olive green means "good": a good wind, a Good day.
+   - Red means a problem: wrong wind, failed save.
+   - Line icons, no emoji, sentence-case labels.
    - Tap targets stay at least 48px (gloves, cold fingers), and
      env(safe-area-inset-*) keeps controls clear of the notch / home bar. */
 
 :root {
-  --surface: #ffffff;
-  --ink: #1f2a24;        /* spruce ink: text, pins, selected states */
-  --ink-2: #56635b;      /* secondary text */
-  --line: #d3d9d5;       /* hairlines and input borders */
-  --fill: #eef1ef;       /* unselected buttons */
-  --accent: #ff6a13;     /* hunter orange */
-  --danger: #b42318;
+  /* Light: sage-sand panels, near-black olive ink (bright sun). */
+  --surface: #e4e3d3;    /* panels */
+  --raise: #f1f0e4;      /* buttons on a panel */
+  --well: #d3d2bf;       /* recessed: inputs' track, readout windows */
+  --ink: #1c1f16;        /* text and selected states */
+  --ink-2: #56594a;      /* secondary text */
+  --line: #b9b8a1;       /* hairlines and input borders */
+  --edge: #9e9d86;       /* outer edge of buttons and panels */
+  --fill: #d6d5c2;       /* unselected choice buttons */
+  --accent: #ff6a13;     /* blaze orange */
+  --accent-edge: #c44d06;
+  --go: #5d7a2a;         /* olive green: good */
+  --danger: #a8261a;
+  --on-ink: #f1f0e4;     /* text on selected (ink) buttons */
+  --toast-bg: #1c1f16;
+  --toast-text: #f1f0e4;
   --tap: 52px;
-  --radius: 10px;
-  --lift: 0 1px 3px rgba(31, 42, 36, 0.28); /* just enough to separate from imagery */
-  --on-ink: #ffffff;     /* text on selected (ink) buttons */
-  --toast-bg: #1f2a24;
-  --toast-text: #ffffff;
+  --radius: 4px;         /* machined, not bubbly */
+  --lift: 0 2px 0 rgba(28, 31, 22, 0.18), 0 2px 8px rgba(28, 31, 22, 0.28);
+  --press: inset 0 -2px 0 rgba(28, 31, 22, 0.22); /* a button's bottom edge */
+  --cond: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   color-scheme: light;
-  font-family: 'Public Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 17px;
   line-height: 1.4;
   color: var(--ink);
-  background: #e7ebe8;
+  background: #c9c8b4;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Dark: deep spruce surfaces, pale text. Same single orange accent.
-   Applied when the user picks Dark, or picks Auto and the phone is in dark
-   mode. (The two blocks must stay identical.) */
+/* Dark: olive drab panels, bone-colored text. Applied when the user picks
+   Dark, or picks Auto and the phone is in dark mode. (The two blocks must
+   stay identical.) */
 :root[data-theme='dark'] {
-  --surface: #17201b; --ink: #e6ebe7; --ink-2: #9fada5; --line: #34413a; --fill: #25302a;
-  --danger: #ff8a7a; --on-ink: #17201b; --toast-bg: #e6ebe7; --toast-text: #17201b;
-  --lift: 0 1px 3px rgba(0, 0, 0, 0.6);
-  color-scheme: dark; background: #0f1512;
+  --surface: #23271d; --raise: #30352a; --well: #181b13; --ink: #ece6cf; --ink-2: #a7a58d;
+  --line: #41473a; --edge: #4d5443; --fill: #30352a; --go: #9db562; --danger: #ff7a62;
+  --on-ink: #1c1f16; --toast-bg: #ece6cf; --toast-text: #1c1f16;
+  --lift: 0 2px 0 rgba(0, 0, 0, 0.35), 0 2px 10px rgba(0, 0, 0, 0.5);
+  --press: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+  color-scheme: dark; background: #12140e;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --surface: #17201b; --ink: #e6ebe7; --ink-2: #9fada5; --line: #34413a; --fill: #25302a;
-    --danger: #ff8a7a; --on-ink: #17201b; --toast-bg: #e6ebe7; --toast-text: #17201b;
-    --lift: 0 1px 3px rgba(0, 0, 0, 0.6);
-    color-scheme: dark; background: #0f1512;
+    --surface: #23271d; --raise: #30352a; --well: #181b13; --ink: #ece6cf; --ink-2: #a7a58d;
+    --line: #41473a; --edge: #4d5443; --fill: #30352a; --go: #9db562; --danger: #ff7a62;
+    --on-ink: #1c1f16; --toast-bg: #ece6cf; --toast-text: #1c1f16;
+    --lift: 0 2px 0 rgba(0, 0, 0, 0.35), 0 2px 10px rgba(0, 0, 0, 0.5);
+    --press: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+    color-scheme: dark; background: #12140e;
   }
 }
 
@@ -57,39 +72,52 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 svg { flex: 0 0 auto; }
+h1, h2, h3, h4, .btn, .field-label, .toggle-label, .day-head, .wind-what, .score b {
+  font-family: var(--cond); letter-spacing: 0.01em;
+}
 
-/* ---------- buttons ---------- */
+/* ---------- buttons ----------
+   Hardware keys: a raised face, a visible edge, a darker bottom lip that
+   flattens when pressed. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: var(--tap); padding: 0 18px;
-  border: 0; border-radius: var(--radius);
-  background: var(--surface); box-shadow: var(--lift);
-  font-weight: 600;
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--raise); box-shadow: var(--press), var(--lift);
+  font-size: 1.1rem; font-weight: 700;
 }
+.btn:active, .icon-btn:active { transform: translateY(1px); box-shadow: none; }
 .btn:disabled, .icon-btn:disabled { opacity: 0.4; }
-.btn.primary { background: var(--accent); color: var(--ink); }
+.btn.primary { background: var(--accent); border-color: var(--accent-edge); color: #1c1f16; }
 .btn.danger { color: var(--danger); }
-.btn.big { flex: 1; font-size: 1.1rem; }
+.btn.big { flex: 1; font-size: 1.3rem; }
 .icon-btn {
   display: inline-grid; place-items: center;
   width: var(--tap); height: var(--tap); flex: 0 0 auto;
-  border: 0; border-radius: var(--radius);
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--raise); box-shadow: var(--press), var(--lift);
+}
+
+/* Inside sheets, buttons sit on the panel: keep the edge, drop the float. */
+.sheet .btn { box-shadow: var(--press); background: var(--raise); }
+.sheet .btn.primary { background: var(--accent); }
+.sheet .icon-btn { box-shadow: none; border-color: transparent; background: transparent; }
+
+/* ---------- top bar ----------
+   Menu, property and layers joined into one strip, like the controls on
+   the face of a GPS unit. */
+.top-bar {
+  position: absolute; left: 10px; right: 64px; top: calc(env(safe-area-inset-top) + 10px); z-index: 5;
+  display: flex;
+  border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--surface); box-shadow: var(--lift);
 }
-
-/* Inside sheets, buttons sit on white, so they use a fill instead of a lift. */
-.sheet .btn { box-shadow: none; background: var(--fill); }
-.sheet .btn.primary { background: var(--accent); }
-.sheet .icon-btn { box-shadow: none; background: transparent; }
-
-/* ---------- top bar ---------- */
-.top-bar {
-  position: absolute; left: 0; right: 62px; top: 0; z-index: 5;
-  display: flex; gap: 8px;
-  padding: calc(env(safe-area-inset-top) + 10px) 10px 10px;
-  pointer-events: none; /* map drags pass through the gaps */
+.top-bar .icon-btn { border: 0; box-shadow: none; background: none; border-radius: 0; }
+.top-bar > * + * { border-left: 1px solid var(--line) !important; }
+.top-bar select {
+  border-radius: 0; box-shadow: none; background-color: transparent;
+  font-family: var(--cond); font-size: 1.3rem; font-weight: 700;
 }
-.top-bar > * { pointer-events: auto; }
 select {
   min-height: var(--tap); min-width: 0; flex: 1;
   padding: 0 14px;
@@ -100,7 +128,7 @@ select {
 .layers-btn { position: relative; }
 .dot {
   position: absolute; top: 9px; right: 9px;
-  width: 9px; height: 9px; border-radius: 50%;
+  width: 9px; height: 9px; border-radius: 1px;
   background: var(--accent); box-shadow: 0 0 0 2px var(--surface);
 }
 
@@ -117,25 +145,31 @@ select {
   :root:not([data-theme]) .maplibregl-ctrl-attrib-button { background-color: var(--ink) !important; }
 }
 .maplibregl-ctrl-top-right { top: calc(env(safe-area-inset-top) + 0px); }
-.maplibregl-ctrl-group { border-radius: var(--radius) !important; box-shadow: var(--lift) !important; }
-.maplibregl-ctrl-group button { width: 44px; height: 44px; }
-.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 76px); }
+.maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 10px 10px 0 0; }
+.maplibregl-ctrl-group { border-radius: var(--radius) !important; box-shadow: var(--lift) !important; border: 1px solid var(--edge); }
+.maplibregl-ctrl-group button { width: 46px; height: 46px; }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 72px); }
+.app.wind-on .maplibregl-ctrl-bottom-left, .app.wind-on .maplibregl-ctrl-bottom-right { bottom: calc(env(safe-area-inset-bottom) + 72px + 128px); }
 .maplibregl-ctrl-scale { border-color: var(--ink); color: var(--ink); background: var(--surface); opacity: 0.9; }
 
-/* ---------- bottom bar ---------- */
+/* ---------- bottom dock ----------
+   Docked to the bottom edge, full width (the wind strip snaps on top of it). */
 .bottom-bar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
   display: flex; gap: 8px;
-  padding: 10px 10px calc(env(safe-area-inset-bottom) + 12px);
+  padding: 8px 10px calc(env(safe-area-inset-bottom) + 8px);
+  background: var(--surface); border-top: 1px solid var(--edge);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
 }
-.bottom-bar .btn { flex: 1; }
+.bottom-bar .btn { flex: 1; box-shadow: var(--press); }
+.bottom-bar .icon-btn { box-shadow: var(--press); }
 
 /* Instructions for the current mode float at the top, out of the thumb zone. */
 .mode-hint {
   position: fixed; z-index: 6;
   left: 10px; right: 62px; top: calc(env(safe-area-inset-top) + 72px);
   margin: 0; padding: 10px 14px; border-radius: var(--radius);
-  background: var(--surface); box-shadow: var(--lift);
+  background: var(--surface); box-shadow: var(--lift); border: 1px solid var(--edge);
   font-weight: 500;
 }
 
@@ -157,16 +191,17 @@ select {
 .pin-dot {
   display: grid; place-items: center;
   width: 38px; height: 38px; border-radius: 50%;
-  /* Fixed dark-on-white in both themes: pins sit on imagery, not on our panels. */
-  background: #1f2a24; color: #fff;
-  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  /* Fixed olive-on-bone in both themes: pins sit on imagery, not on our panels. */
+  background: #23271d; color: #ece6cf;
+  border: 2px solid #ece6cf; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 .pin-marker.selected .pin-dot { box-shadow: 0 0 0 3px var(--accent), 0 1px 4px rgba(0, 0, 0, 0.45); }
 .pin-label {
   position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%);
-  max-width: 140px; padding: 1px 7px; border-radius: 6px;
-  background: var(--surface); color: var(--ink);
-  font-size: 13px; font-weight: 600; box-shadow: var(--lift);
+  max-width: 150px; padding: 0 6px; border-radius: 2px;
+  background: #23271d; color: #ece6cf;
+  font-family: var(--cond); font-size: 15px; font-weight: 600; letter-spacing: 0.02em;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
@@ -176,25 +211,26 @@ select {
   max-height: 85%;
   display: flex; flex-direction: column;
   background: var(--surface);
-  border-radius: 16px 16px 0 0;
-  box-shadow: 0 -2px 16px rgba(31, 42, 36, 0.25);
+  border-top: 1px solid var(--edge);
+  border-radius: 6px 6px 0 0;
+  box-shadow: 0 -2px 16px rgba(0, 0, 0, 0.35);
   animation: sheet-in 0.16s ease-out;
 }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 .sheet-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 0 18px; }
-.sheet-header h2 { margin: 0; font-size: 1.25rem; font-weight: 650; }
+.sheet-header h2 { margin: 0; font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
 .sheet-body { overflow-y: auto; padding: 0 18px calc(env(safe-area-inset-bottom) + 18px); }
 @media (min-width: 700px) {
-  .sheet { left: auto; width: 420px; right: 12px; bottom: 12px; border-radius: 16px; }
+  .sheet { left: auto; width: 420px; right: 12px; bottom: 12px; border-radius: 6px; border: 1px solid var(--edge); }
 }
 
-.field-label { display: block; margin: 18px 0 8px; font-size: 0.9rem; font-weight: 600; color: var(--ink-2); }
+.field-label { display: block; margin: 20px 0 8px; font-size: 1.05rem; font-weight: 600; color: var(--ink-2); }
 input, textarea {
   width: 100%; min-height: var(--tap);
   padding: 12px 14px;
-  border: 1.5px solid var(--line); border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--raise);
 }
 input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 .hint { color: var(--ink-2); font-size: 0.9rem; margin: 0 0 10px; }
@@ -211,14 +247,15 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 /* Choice buttons (pin type, wind, base map): grey until selected, then ink. */
 .type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .type-btn, .wind-picker button, .segmented button {
-  border: 0; border-radius: var(--radius);
+  border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--fill); font-weight: 600;
 }
+.segmented button { font-family: var(--cond); font-size: 1.1rem; }
 .type-btn {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 68px; padding: 8px 4px; font-size: 0.8rem;
 }
-.type-btn.on, .wind-picker button.on, .segmented button.on { background: var(--ink); color: var(--on-ink); }
+.type-btn.on, .wind-picker button.on, .segmented button.on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 
 .wind-picker {
   display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px);
@@ -240,21 +277,23 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
 .toggle-label { font-weight: 600; }
 .toggle-desc { color: var(--ink-2); font-size: 0.85rem; line-height: 1.35; }
 .switch {
-  flex: 0 0 auto; position: relative; width: 52px; height: 32px;
-  border-radius: 16px; background: var(--line); transition: background 0.15s;
+  flex: 0 0 auto; position: relative; width: 54px; height: 32px;
+  border-radius: var(--radius); background: var(--well); border: 1px solid var(--edge);
+  transition: background 0.15s;
 }
 .switch::after {
-  content: ''; position: absolute; top: 3px; left: 3px;
-  width: 26px; height: 26px; border-radius: 50%; background: var(--surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s;
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 24px; height: 26px; border-radius: 2px; background: var(--raise);
+  box-shadow: var(--press), 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s;
 }
-.toggle-row.on .switch { background: var(--ink); }
-.toggle-row.on .switch::after { transform: translateX(20px); }
+.toggle-row.on .switch { background: var(--go); border-color: var(--go); }
+.toggle-row.on .switch::after { transform: translateX(24px); }
+.toggle-label { font-size: 1.15rem; }
 
 /* ---------- toast ---------- */
 .toast {
   position: absolute; z-index: 20;
-  left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 84px);
+  left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 80px);
   padding: 12px 16px; border-radius: var(--radius);
   background: var(--toast-bg); color: var(--toast-text); font-weight: 500;
 }
@@ -267,14 +306,14 @@ input:focus, textarea:focus { outline: none; border-color: var(--ink); }
   background: var(--surface);
 }
 .signin form { width: 100%; max-width: 380px; }
-.signin h1 { margin: 0 0 8px; font-size: 1.6rem; font-weight: 700; }
+.signin h1 { margin: 0 0 8px; font-size: 2.4rem; font-weight: 700; line-height: 1; }
 .signin .actions .btn { flex: 1; }
 .error { color: var(--danger); font-weight: 500; margin: 12px 0 0; }
 
 /* ---------- form layout inside sheets ---------- */
 select.field-select {
   width: 100%; flex: none;
-  border: 1.5px solid var(--line); box-shadow: none; background: var(--surface);
+  border: 1px solid var(--edge); box-shadow: none; background: var(--raise);
   font-weight: 400;
 }
 .field-row { display: flex; gap: 10px; }
@@ -284,17 +323,17 @@ select.field-select {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   margin: 26px 0 4px; padding-top: 16px; border-top: 1px solid var(--line);
 }
-.section-head h3 { margin: 0; font-size: 1.05rem; font-weight: 650; }
-.btn.small { min-height: 44px; padding: 0 14px; font-size: 0.95rem; }
+.section-head h3 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+.btn.small { min-height: 44px; padding: 0 14px; font-size: 1.05rem; }
 
 /* Multi-select chips (species, hunters). Same grey/ink language as the
    other choice buttons, but they wrap to fit their labels. */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button {
   min-height: 44px; padding: 0 14px;
-  border: 0; border-radius: 22px; background: var(--fill); font-weight: 600;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--fill); font-weight: 600;
 }
-.chips button.on { background: var(--ink); color: var(--on-ink); }
+.chips button.on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .segmented button { padding: 0 6px; }
 
 .harvest-row { display: grid; grid-template-columns: 1fr 64px 104px auto; gap: 6px; margin-bottom: 6px; align-items: center; }
@@ -352,28 +391,32 @@ select.field-select {
 .today-card {
   display: flex; align-items: center; gap: 12px;
   max-width: 100%; min-height: var(--tap); padding: 6px 8px 6px 6px;
-  border: 0; border-radius: var(--radius); text-align: left;
+  border: 1px solid var(--edge); border-radius: var(--radius); text-align: left;
   background: var(--surface); box-shadow: var(--lift); font-weight: 600;
 }
+.today-card .list-main { font-family: var(--cond); font-size: 1.25rem; font-weight: 700; line-height: 1.15; }
+.today-card .list-sub { font-family: 'Barlow', system-ui, sans-serif; font-size: 0.9rem; font-weight: 500; }
 
-/* The score: a number over its word. Ink by default; hunter orange only
-   for a Great day, so the one bright thing on screen means "go". */
+/* The score: a readout window, a big number over its word. Recessed by
+   default; olive green for Good, blaze orange only for a Great day, so the
+   one bright thing on screen means "go". */
 .score {
   flex: 0 0 auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-  min-width: 54px; height: 46px; padding: 0 6px; border-radius: 8px;
-  background: var(--fill); color: var(--ink); line-height: 1.05;
+  min-width: 58px; height: 54px; padding: 0 6px; border-radius: var(--radius);
+  background: var(--well); color: var(--ink); line-height: 1;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.18);
 }
-.score b { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.score small { font-size: 0.68rem; font-weight: 600; }
-.score-good { background: var(--ink); color: var(--on-ink); }
-.score-great { background: var(--accent); color: #1f2a24; }
+.score b { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score small { font-size: 0.7rem; font-weight: 600; }
+.score-good { background: var(--go); color: #f1f0e4; }
+.score-great { background: var(--accent); color: #1c1f16; }
 .score-poor { color: var(--ink-2); }
 
 .forecast-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
 .forecast-meta .hint { margin: 0; }
 .forecast-days .list-row { min-height: 64px; }
 .day-detail { padding: 2px 0 14px; border-bottom: 1px solid var(--line); }
-.day-detail h4 { margin: 14px 0 6px; font-size: 0.9rem; font-weight: 650; color: var(--ink-2); }
+.day-detail h4 { margin: 16px 0 6px; font-size: 1.1rem; font-weight: 700; color: var(--ink-2); }
 .factors { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .factors li { display: flex; gap: 10px; align-items: baseline; }
 .pts { flex: 0 0 42px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
@@ -393,7 +436,7 @@ select.field-select {
 /* ---------- sync status ---------- */
 .sync-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  min-height: 36px; padding: 6px 12px; border: 0; border-radius: 999px;
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); box-shadow: var(--lift);
   font: inherit; font-size: 0.9rem; font-weight: 600;
 }
@@ -402,8 +445,8 @@ select.field-select {
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
 /* ---------- offline map download ---------- */
-.progress { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 8px 0; }
-.progress > div { height: 100%; background: var(--ink); transition: width 0.2s; }
+.progress { height: 10px; border-radius: 2px; background: var(--well); overflow: hidden; margin: 8px 0; }
+.progress > div { height: 100%; background: var(--go); transition: width 0.2s; }
 .offline-map { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
 
 /* ---------- Milestone 5 ---------- */
@@ -421,7 +464,7 @@ select.field-select {
   left: 10px; right: 62px; top: calc(env(safe-area-inset-top) + 72px);
   display: flex; align-items: center; gap: 10px;
   min-height: var(--tap); padding: 6px 6px 6px 14px;
-  border-radius: var(--radius); background: var(--surface); box-shadow: var(--lift);
+  border-radius: var(--radius); background: var(--surface); box-shadow: var(--lift); border: 1px solid var(--edge);
 }
 .rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
@@ -431,7 +474,7 @@ select.field-select {
 .top-stack.below-rec { top: calc(env(safe-area-inset-top) + 72px + var(--tap) + 8px); }
 .track-chip {
   display: inline-flex; align-items: center; gap: 8px;
-  min-height: 36px; padding: 6px 12px; border: 0; border-radius: 999px;
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); box-shadow: var(--lift);
   font: inherit; font-size: 0.9rem; font-weight: 600;
 }
@@ -442,7 +485,7 @@ select.field-select {
 .batch-panel p { margin: 0 0 10px; }
 .batch-progress { margin-top: 12px; font-weight: 600; }
 .filter-chips { margin-top: 14px; }
-.cam-day h4 { margin: 18px 0 8px; font-size: 0.95rem; font-weight: 650; }
+.cam-day h4 { margin: 18px 0 8px; font-size: 1.15rem; font-weight: 700; }
 .cam-day h4 small { color: var(--ink-2); font-weight: 500; margin-left: 4px; }
 .cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .cam-thumb {
@@ -466,7 +509,7 @@ select.field-select {
 /* Stand schedule */
 .schedule .list-row { min-height: 52px; }
 .book-form { margin-top: 8px; }
-.day-head { margin: 20px 0 0; font-size: 1rem; font-weight: 650; }
+.day-head { margin: 20px 0 0; font-size: 1.2rem; font-weight: 700; }
 .day-head:first-child { margin-top: 4px; }
 /* While recording, sheets stop short of the recording bar so it never
    covers a sheet's close button. */
@@ -485,25 +528,28 @@ select.field-select {
 .alert-topics { margin-top: 8px; padding-left: 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 
 /* ---- Milestone 8: server health ---- */
-.health-problems { margin: 8px 0; padding: 10px 12px 10px 28px; border: 2px solid var(--danger, #b3261e); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+.health-problems { margin: 8px 0; padding: 10px 12px 10px 28px; border: 2px solid var(--danger); border-radius: var(--radius); display: flex; flex-direction: column; gap: 6px; }
 .health-ok { margin: 8px 0; font-weight: 600; }
 
 /* ---------- wind layer (Milestone 9) ----------
    A strip just above the bottom bar: the hour's wind in big type, a slider
    with a thumb big enough for a gloved thumb, and an "about" note. */
 .wind-panel {
-  position: absolute; z-index: 5; left: 10px; right: 10px;
-  bottom: calc(env(safe-area-inset-bottom) + 12px + var(--tap) + 10px);
-  padding: 4px 4px 6px 14px; border-radius: var(--radius);
-  background: var(--surface); box-shadow: var(--lift);
+  position: absolute; z-index: 5; left: 0; right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + var(--tap) + 17px);
+  padding: 4px 4px 4px 14px;
+  background: var(--surface); border-top: 1px solid var(--edge);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.25);
 }
+/* One strip with the dock: the dock drops its own shadow under it. */
+.app.wind-on .bottom-bar { box-shadow: none; border-top-color: var(--line); }
 .wind-head { display: flex; align-items: center; gap: 2px; user-select: none; -webkit-user-select: none; }
 .wind-now { flex: 1; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
-.wind-when { color: var(--ink-2); font-weight: 600; }
-.wind-what { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wind-when { font-family: var(--cond); font-size: 1.15rem; color: var(--ink-2); font-weight: 600; }
+.wind-what { font-size: 2.1rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .wind-from { flex-basis: 100%; color: var(--ink-2); font-size: 0.9rem; }
-.icon-btn.flat { box-shadow: none; background: none; width: 44px; height: 44px; }
-.wind-slider { display: block; width: calc(100% - 8px); height: 32px; margin: 0; accent-color: var(--ink); }
+.icon-btn.flat { box-shadow: none; background: none; border-color: transparent; width: 44px; height: 44px; }
+.wind-slider { display: block; width: calc(100% - 10px); height: 34px; margin: 0; accent-color: var(--accent); }
 .wind-slider::-webkit-slider-thumb { width: 28px; height: 28px; }
 .wind-about { padding-right: 8px; font-size: 0.92rem; }
 .wind-about p { margin: 8px 0 0; }
@@ -512,7 +558,7 @@ select.field-select {
 /* Pin sheet: small compass drawings of each sit's scent cone. */
 .stand-wind .list-row:disabled { opacity: 0.6; }
 .cone-icon { width: 44px; height: 44px; flex: 0 0 44px; }
-.cone-ring { fill: var(--fill); stroke: var(--line); }
+.cone-ring { fill: var(--well); stroke: var(--edge); }
 .cone-north { stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
 .cone { fill: var(--ink); opacity: 0.55; }
 .cone-stand { fill: var(--ink); }
@@ -523,3 +569,7 @@ select.field-select {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none;
   filter: drop-shadow(0 0 1px rgba(31, 42, 36, 0.6));
 }
+
+/* Menu rows read like the labels on a device's buttons. */
+.menu-row { font-family: var(--cond); font-size: 1.25rem; font-weight: 600; }
+.signin .actions + .hint, .signin .btn + .hint { margin-top: 14px; }

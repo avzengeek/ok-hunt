@@ -17,7 +17,7 @@ export function applyTheme(choice: ThemeChoice = getTheme()) {
   else root.dataset.theme = choice;
   // The phone's status bar color follows the theme too.
   const dark = choice === 'dark' || (choice === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#17201b' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#23271d' : '#e4e3d3');
 }
 
 export function setTheme(choice: ThemeChoice) {

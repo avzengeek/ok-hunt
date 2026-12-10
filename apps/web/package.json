@@ -10,7 +10,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@fontsource-variable/public-sans": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@ok-hunt/shared": "*",
     "idb": "^8.0.4",
     "lucide-react": "^1.89.0",

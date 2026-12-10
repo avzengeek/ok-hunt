@@ -560,7 +560,7 @@ export function App({ user, onSignOut }: { user: User; onSignOut: () => void }) 
   );
 
   return (
-    <div className={'app' + (recorder.recording ? ' recording' : '')}>
+    <div className={'app' + (recorder.recording ? ' recording' : '') + (windOn && mode.kind === 'browse' && !anySheet ? ' wind-on' : '')}>
       <MapView
         baseLayerId={baseLayerId}
         overlayIds={overlayIds}

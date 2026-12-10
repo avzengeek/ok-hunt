@@ -1,7 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-// Public Sans (US government open typeface, OFL). Bundled, so it works offline.
-import '@fontsource-variable/public-sans';
+// Barlow and Barlow Condensed (OFL): a typeface modeled on US highway signs,
+// made to read at a glance. Normal width for reading, condensed for
+// headings, buttons and big numbers. Bundled (Latin letters only, to keep
+// the offline download small), so it works with no signal.
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import { AuthGate } from './AuthGate';
