@@ -10,6 +10,7 @@ export const HUNT_SPECIES = [
   { key: 'quail', label: 'Quail' },
   { key: 'hog', label: 'Hog' },
   { key: 'predator', label: 'Coyote / predator' },
+  { key: 'fishing', label: 'Fishing' },
   { key: 'other', label: 'Other' },
 ] as const;
 export const HUNT_SPECIES_KEYS = HUNT_SPECIES.map((s) => s.key) as [string, ...string[]];
@@ -98,6 +99,13 @@ export const huntLogInputSchema = z
     harvests: z.array(harvestSchema).max(50).default([]),
     /** null = not a waterfowl hunt (no duck details). */
     waterfowl: waterfowlSchema.nullable().default(null),
+    // Milestone 7: counts for deer hunts and fishing trips, so the deer and
+    // fish forecasts can learn from logs later, like the duck one does.
+    deer_seen: count,
+    bucks_seen: count,
+    fish_caught: count,
+    /** Measured water temperature, °C like the other weather (the app shows °F). */
+    water_temp_c: z.number().min(-2).max(45).nullable().default(null),
   })
   .extend(weatherFieldsSchema.shape)
   .refine((l) => !l.start_at || !l.end_at || l.end_at >= l.start_at, {

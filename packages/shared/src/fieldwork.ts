@@ -1,6 +1,7 @@
 // Milestone 5 records: GPS tracks, stand assignments, trail camera tags, and
 // phone alerts. Same sync rules as pins (see schemas.ts): client-made UUID,
 // `updated_at` for last-write-wins, soft delete.
+import { FORECAST_SPECIES_KEYS } from './predictor';
 import { z } from 'zod';
 
 const isoDateTime = z.iso.datetime({ offset: true });
@@ -129,6 +130,9 @@ export const pushSubscriptionSchema = z.object({
     p256dh: z.string().min(10).max(200),
     auth: z.string().min(10).max(100),
   }),
+  /** Which "great day" alerts this phone wants. Left out: keep what the
+   *  server has (a new phone starts with ducks). */
+  topics: z.array(z.enum(FORECAST_SPECIES_KEYS)).max(FORECAST_SPECIES_KEYS.length).optional(),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 
