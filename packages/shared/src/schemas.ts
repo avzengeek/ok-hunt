@@ -123,6 +123,7 @@ import type { HuntLog } from './huntLogs';
 import type { Photo } from './photos';
 import type { User } from './accounts';
 import type { StandAssignment, Track } from './fieldwork';
+import type { Season } from './seasons';
 
 /** What GET /api/sync returns: everything changed after a bookmark. */
 export interface SyncChanges {
@@ -134,5 +135,6 @@ export interface SyncChanges {
   photos: Photo[];
   tracks: Track[];
   stand_assignments: StandAssignment[];
+  seasons: Season[];
   users: (User & { server_seq: string })[];
 }

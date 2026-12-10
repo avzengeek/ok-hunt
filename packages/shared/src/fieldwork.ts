@@ -123,6 +123,9 @@ export const TRAIL_CAM_TAG_KEYS = TRAIL_CAM_TAGS.map((t) => t.key) as [TrailCamT
 
 // ------------------------------------------------------------------ phone alerts
 
+export const ALERT_TOPICS = [...FORECAST_SPECIES_KEYS, 'plan'] as const;
+export type AlertTopic = (typeof ALERT_TOPICS)[number];
+
 /** What a browser's PushSubscription.toJSON() gives us. */
 export const pushSubscriptionSchema = z.object({
   endpoint: z.url({ protocol: /^https$/ }).max(2000),
@@ -130,9 +133,10 @@ export const pushSubscriptionSchema = z.object({
     p256dh: z.string().min(10).max(200),
     auth: z.string().min(10).max(100),
   }),
-  /** Which "great day" alerts this phone wants. Left out: keep what the
+  /** Which alerts this phone wants: "great day" alerts per forecast, and
+   *  'plan' (the evening-before plan, Milestone 10). Left out: keep what the
    *  server has (a new phone starts with ducks). */
-  topics: z.array(z.enum(FORECAST_SPECIES_KEYS)).max(FORECAST_SPECIES_KEYS.length).optional(),
+  topics: z.array(z.enum(ALERT_TOPICS)).max(ALERT_TOPICS.length).optional(),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 

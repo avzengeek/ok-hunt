@@ -14,3 +14,5 @@ export * from './fieldwork';
 export * from './exif';
 export * from './ops';
 export * from './wind';
+export * from './seasons';
+export * from './plan';

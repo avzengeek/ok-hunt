@@ -127,12 +127,21 @@ export function standSits(hours: WindHour[], at: Position, timezone: string, now
   const today = localDate(now, timezone);
   for (let i = 0; i <= days && sits.length < days * 2; i++) {
     const date = addDays(today, i);
-    const { sunrise, sunset } = sunTimes(date, at[1], at[0]);
-    for (const [kind, exact] of [['morning', sunrise + HOUR], ['evening', sunset - HOUR]] as const) {
-      const t = exact - (exact % HOUR); // the start of that hour, like the forecast's hours
+    const times = sitTimes(date, at);
+    for (const kind of ['morning', 'evening'] as const) {
+      const t = times[kind];
       if (t < now - HOUR || sits.length >= days * 2) continue;
       sits.push({ kind, date, t, wind: windAt(hours, t) });
     }
   }
   return sits;
+}
+
+/** When a morning and an evening sit's wind is checked, on `date` at a
+ *  spot: the start of the hour about an hour after sunrise, and the hour
+ *  an hour before sunset (ms). */
+export function sitTimes(date: string, at: Position) {
+  const { sunrise, sunset } = sunTimes(date, at[1], at[0]);
+  const floor = (t: number) => t - (t % HOUR); // like the forecast's hours
+  return { morning: floor(sunrise + HOUR), evening: floor(sunset - HOUR) };
 }

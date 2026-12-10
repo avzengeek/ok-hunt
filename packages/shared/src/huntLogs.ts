@@ -56,6 +56,8 @@ export const harvestSchema = z.object({
   count: z.number().int().min(1).max(1000).default(1),
   sex: z.enum(HARVEST_SEXES).nullable().default(null),
   notes: z.string().max(1000).default(''),
+  /** Who took it (Milestone 10, for bag limits). null = the log's hunter. */
+  hunter_id: z.uuid().nullable().default(null),
 });
 export type Harvest = z.infer<typeof harvestSchema>;
 
