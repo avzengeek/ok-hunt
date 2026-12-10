@@ -91,8 +91,10 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
    Monitoring: **Server health** for admins and an hourly check that alerts
    admins' phones (backup failed / late, disk under 10%, forecasts stale),
    once a day per problem. Guide: [SERVER.md](SERVER.md) (second disk,
-   off-site copy, moving servers, power cuts). Not done: powering the Mac Pro
-   back on after a power cut needs a chipset register we haven't confirmed.
+   off-site copy, moving servers, power cuts). Not done yet: backups are on
+   the same disk as the data until a second disk is added (planned later),
+   and powering the Mac Pro back on after a power cut needs a chipset
+   register we haven't confirmed.
 
 ### Added December 2026 (after Milestone 7)
 Free, no API keys, except eBird (a free key you create; its terms get checked
