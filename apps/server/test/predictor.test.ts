@@ -144,3 +144,66 @@ describe('acres on the phone', () => {
     expect(Math.abs(acres - 246.8) / 246.8).toBeLessThan(0.005); // within half a percent
   });
 });
+
+// ------------------------------------------------------------------ learning from hunt logs
+import { applyLearning, learnModel, outcomeScore, type DayForecast, type LearningSample } from '@ok-hunt/shared';
+
+describe('learning from hunt logs', () => {
+  const none = { flight_first_light: null, flight_mid_morning: null, flight_afternoon: null, ducks_seen: null };
+
+  it('turns a log into a 1-10 outcome, first light counting double', () => {
+    expect(outcomeScore(none, cfg)).toBeNull();
+    expect(outcomeScore({ ...none, flight_first_light: 'high' }, cfg)).toBe(9);
+    // (9*2 + 1*1) / 3
+    expect(outcomeScore({ ...none, flight_first_light: 'high', flight_afternoon: 'none' }, cfg)).toBe(6.3);
+    expect(outcomeScore({ ...none, ducks_seen: 0 }, cfg)).toBe(1);
+    expect(outcomeScore({ ...none, ducks_seen: 150 }, cfg)).toBe(10);
+    expect(outcomeScore({ ...none, ducks_seen: 1000 }, cfg)).toBe(10);
+  });
+
+  const sample = (outcome: number, factors: string[] = [], predicted = 5): LearningSample => ({ date: '2026-12-01', predicted, factors, outcome });
+
+  it('barely moves on a couple of hunts, more on a season of them', () => {
+    // Every hunt 3 points better than forecast.
+    expect(learnModel([sample(8), sample(8)], cfg).overall).toBe(0.6); // 6 / (2 + 8)
+    expect(learnModel(Array.from({ length: 32 }, () => sample(8)), cfg).overall).toBe(2); // 96/40 = 2.4, capped at 2
+  });
+
+  it('learns which conditions this place responds to', () => {
+    // North-wind days beat the forecast by 3; other days are spot on.
+    const samples = [
+      ...Array.from({ length: 6 }, () => sample(8, ['north_wind'])),
+      ...Array.from({ length: 6 }, () => sample(5, ['bluebird'])),
+    ];
+    const m = learnModel(samples, cfg);
+    expect(m.overall).toBe(0.9); // 18 / (12 + 8)
+    const north = m.factors.find((f) => f.key === 'north_wind')!;
+    const blue = m.factors.find((f) => f.key === 'bluebird')!;
+    expect(north.adjust).toBeGreaterThan(0.5);
+    expect(blue.adjust).toBeLessThan(-0.2);
+    expect(north.hunts).toBe(6);
+  });
+
+  it('ignores a factor seen on too few hunts, and can be switched off', () => {
+    expect(learnModel([sample(9, ['cold_front']), sample(9, ['cold_front'])], cfg).factors).toEqual([]);
+    const off = { ...cfg, learning: { ...cfg.learning, enabled: false } };
+    expect(learnModel([sample(9)], off)).toEqual({ hunts: 1, overall: 0, factors: [] });
+  });
+
+  it('adds a "your hunt logs" reason and re-scores the day', () => {
+    const day = {
+      date: '2026-12-12', score: 7, label: 'Good', factors: [{ key: 'north_wind', points: 1, text: '' }],
+      windows: [{ key: 'morning', label: 'Morning flight', start: '', end: '', score: 7.5, rating: 'Good' }],
+    } as unknown as DayForecast;
+    const [out] = applyLearning([day], { hunts: 14, overall: 0.4, factors: [{ key: 'north_wind', adjust: 0.8, hunts: 9 }] }, cfg);
+    expect(out.base_score).toBe(7);
+    expect(out.score).toBe(8.2);
+    expect(out.label).toBe('Great');
+    expect(out.windows[0].score).toBe(8.7);
+    const f = out.factors.at(-1)!;
+    expect(f).toMatchObject({ key: 'your_logs', points: 1.2 });
+    expect(f.text).toBe('Your hunt logs (14 hunts): your hunts run better than forecast overall (+0.4); north winds beat the forecast here (+0.8, 9 hunts).');
+    // No logs: nothing changes.
+    expect(applyLearning([day], { hunts: 0, overall: 0, factors: [] }, cfg)[0]).toEqual({ ...day, base_score: 7 });
+  });
+});

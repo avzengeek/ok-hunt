@@ -76,6 +76,24 @@ export const DEFAULT_PREDICTOR_CONFIG = {
 
   /** Score needed for each word (below `fair` is Poor). */
   labels: { fair: 4, good: 6, great: 8 },
+
+  /** LEARNING FROM YOUR HUNT LOGS (Milestone 6). See learning.ts.
+   *  Each logged duck hunt gets an "outcome" score from how much the birds
+   *  flew and how many you saw; the forecast is nudged toward what your
+   *  hunts showed. `priorHunts` is how many hunts' worth of "no change" we
+   *  start out believing: with 2 logged hunts the effect is small, with 30
+   *  it's close to the full average. Caps stop a few odd days taking over. */
+  learning: {
+    enabled: true,
+    priorHunts: 8,
+    minHuntsPerFactor: 3,
+    maxFactorAdjust: 1,
+    maxTotalAdjust: 2,
+    /** How a flight level translates to a 1-10 outcome. */
+    flightScores: { none: 1, low: 4, medium: 6.5, high: 9 },
+    /** Seeing this many ducks (or more) counts as a 10. */
+    ducksSeenForTen: 150,
+  },
 };
 
 export type PredictorConfig = typeof DEFAULT_PREDICTOR_CONFIG;
