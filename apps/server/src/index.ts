@@ -14,18 +14,20 @@ await ensureOwnerUser(sql);
 
 // Duck forecast settings: defaults + optional JSON file (see README).
 const forecast = { fetchFn: fetch, ...loadPredictorConfig(config.predictorConfigPath) };
+const push = { contact: config.pushContact };
 
 const app = await buildApp({
   sql,
   tiles: { cacheDir: config.tileCacheDir, userAgent: config.tileUserAgent },
   photos: { dir: config.photosDir },
   forecast,
+  push,
   webDistDir: config.webDistDir,
   logger: true,
 });
 
 await app.listen({ port: config.port, host: config.host });
-const stopWorker = config.forecastWorker ? startForecastWorker(sql, forecast, app.log) : () => {};
+const stopWorker = config.forecastWorker ? startForecastWorker(sql, forecast, push, app.log) : () => {};
 
 // Docker sends SIGTERM on `docker compose down`; close cleanly.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

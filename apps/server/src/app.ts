@@ -19,6 +19,10 @@ import { registerAuthHook } from './auth';
 import { predictionRoutes } from './routes/predictions';
 import { syncRoutes } from './routes/sync';
 import type { ForecastDeps } from './forecast/worker';
+import { trackRoutes } from './routes/tracks';
+import { standAssignmentRoutes } from './routes/standAssignments';
+import { pushRoutes } from './routes/push';
+import type { PushDeps } from './push';
 
 export interface AppOptions {
   sql: Sql;
@@ -26,6 +30,7 @@ export interface AppOptions {
   photos: PhotoOptions;
   weather?: WeatherOptions;
   forecast: ForecastDeps;
+  push: PushDeps;
   /** Folder with the built web app, served at "/" when it exists. */
   webDistDir?: string;
   logger?: boolean;
@@ -74,6 +79,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await photoRoutes(app, opts.sql, opts.photos);
   await predictionRoutes(app, opts.sql, opts.forecast);
   await syncRoutes(app, opts.sql);
+  await trackRoutes(app, opts.sql);
+  await standAssignmentRoutes(app, opts.sql);
+  await pushRoutes(app, opts.sql, opts.push);
 
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.

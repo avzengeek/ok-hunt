@@ -122,6 +122,7 @@ export interface WriteResult<T> {
 import type { HuntLog } from './huntLogs';
 import type { Photo } from './photos';
 import type { User } from './accounts';
+import type { StandAssignment, Track } from './fieldwork';
 
 /** What GET /api/sync returns: everything changed after a bookmark. */
 export interface SyncChanges {
@@ -131,5 +132,7 @@ export interface SyncChanges {
   pins: Pin[];
   hunt_logs: HuntLog[];
   photos: Photo[];
+  tracks: Track[];
+  stand_assignments: StandAssignment[];
   users: (User & { server_seq: string })[];
 }

@@ -46,7 +46,7 @@ function looksLike(mime: string, b: Buffer) {
 
 export function selectPhotos(sql: Sql) {
   return sql`
-    SELECT ph.id, ph.property_id, ph.pin_id, ph.hunt_log_id, ph.caption, ph.taken_at, ph.width, ph.height,
+    SELECT ph.id, ph.property_id, ph.pin_id, ph.hunt_log_id, ph.caption, ph.taken_at, ph.width, ph.height, ph.tags,
            (ph.file_path IS NOT NULL) AS has_file, ph.mime_type, ph.size_bytes,
            ph.created_at, ph.updated_at, ph.deleted_at, ph.created_by, ph.server_seq,
            u.display_name AS created_by_name
@@ -87,11 +87,11 @@ export async function photoRoutes(app: FastifyInstance, sql: Sql, opts: PhotoOpt
     }
 
     const rows = await sql`
-      INSERT INTO photos (id, property_id, pin_id, hunt_log_id, caption, taken_at, width, height, updated_at, created_by, updated_by)
+      INSERT INTO photos (id, property_id, pin_id, hunt_log_id, caption, taken_at, width, height, tags, updated_at, created_by, updated_by)
       VALUES (${id}, ${p.property_id}, ${p.pin_id}, ${p.hunt_log_id}, ${p.caption}, ${p.taken_at},
-              ${p.width}, ${p.height}, ${p.updated_at}, ${userId}, ${userId})
+              ${p.width}, ${p.height}, ${p.tags}::text[], ${p.updated_at}, ${userId}, ${userId})
       ON CONFLICT (id) DO UPDATE SET
-        caption = EXCLUDED.caption, taken_at = EXCLUDED.taken_at,
+        caption = EXCLUDED.caption, taken_at = EXCLUDED.taken_at, tags = EXCLUDED.tags,
         width = coalesce(EXCLUDED.width, photos.width), height = coalesce(EXCLUDED.height, photos.height),
         updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
         -- A photo can't be moved to another pin/log; only its caption etc. change.

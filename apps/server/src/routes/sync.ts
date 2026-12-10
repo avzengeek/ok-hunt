@@ -20,27 +20,31 @@ import { selectProperties } from './properties';
 import { selectPins } from './pins';
 import { selectLogs } from './huntLogs';
 import { selectPhotos } from './photos';
+import { selectTracks } from './tracks';
+import { selectAssignments } from './standAssignments';
 
 const query = z.object({ since: z.coerce.number().int().min(0).default(0) });
 
 export async function syncRoutes(app: FastifyInstance, sql: Sql) {
   app.get('/api/sync', async (req): Promise<SyncChanges> => {
     const { since } = query.parse(req.query);
-    const [properties, pins, hunt_logs, photos, users] = await Promise.all([
+    const [properties, pins, hunt_logs, photos, tracks, stand_assignments, users] = await Promise.all([
       sql`${selectProperties(sql)} WHERE p.server_seq > ${since}`,
       sql`${selectPins(sql)} WHERE p.server_seq > ${since}`,
       // A log's waterfowl row is always written together with the log, so the
       // log's own server_seq is enough.
       sql`${selectLogs(sql)} WHERE h.server_seq > ${since}`,
       sql`${selectPhotos(sql)} WHERE ph.server_seq > ${since}`,
+      sql`${selectTracks(sql)} WHERE t.server_seq > ${since}`,
+      sql`${selectAssignments(sql)} WHERE a.server_seq > ${since}`,
       sql<(User & { server_seq: string })[]>`
         SELECT ${userColumns(sql)}, u.server_seq FROM users u
         WHERE u.server_seq > ${since} AND u.password_hash IS NOT NULL`,
     ]);
     let seq = since;
-    for (const list of [properties, pins, hunt_logs, photos, users]) {
+    for (const list of [properties, pins, hunt_logs, photos, tracks, stand_assignments, users]) {
       for (const row of list) seq = Math.max(seq, Number(row.server_seq));
     }
-    return { seq, properties, pins, hunt_logs, photos, users } as unknown as SyncChanges;
+    return { seq, properties, pins, hunt_logs, photos, tracks, stand_assignments, users } as unknown as SyncChanges;
   });
 }

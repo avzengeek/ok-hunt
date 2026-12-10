@@ -15,6 +15,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import { mergeConfig, predictDays, type PredictorConfig } from '@ok-hunt/shared';
 import type { Sql } from '../db';
 import { fetchDailyLows, fetchForecastHourly } from '../openMeteo';
+import type { PushDeps } from '../push';
+import { sendGreatDayAlerts } from './alerts';
 
 export interface ForecastDeps {
   fetchFn: typeof fetch;
@@ -71,7 +73,7 @@ export async function refreshProperty(sql: Sql, deps: ForecastDeps, propertyId: 
       VALUES (${p.id}, ${now}, ${now}, ${deps.configHash}, ${tx.json(days as never)})
       RETURNING id`;
   });
-  return row;
+  return { id: row.id as string, days };
 }
 
 /** Old raw weather and old predictions aren't needed: keep two weeks. */
@@ -83,9 +85,10 @@ export async function pruneForecasts(sql: Sql) {
 /**
  * Runs refreshProperty for every property now (after a short delay) and then
  * every `everyMs`. One property failing doesn't stop the others; the app
- * keeps showing the last good forecast until the next try.
+ * keeps showing the last good forecast until the next try. After each
+ * property it sends "great day coming" phone alerts (see alerts.ts).
  */
-export function startForecastWorker(sql: Sql, deps: ForecastDeps, log: FastifyBaseLogger, everyMs = 3 * 3600_000) {
+export function startForecastWorker(sql: Sql, deps: ForecastDeps, push: PushDeps, log: FastifyBaseLogger, everyMs = 3 * 3600_000) {
   let running = false;
   async function tick() {
     if (running) return;
@@ -95,8 +98,13 @@ export function startForecastWorker(sql: Sql, deps: ForecastDeps, log: FastifyBa
         SELECT id, name FROM properties WHERE deleted_at IS NULL AND center IS NOT NULL`;
       for (const p of props) {
         try {
-          await refreshProperty(sql, deps, p.id);
+          const result = await refreshProperty(sql, deps, p.id);
           log.info({ property: p.name }, 'Duck forecast updated');
+          if (result) {
+            for (const a of await sendGreatDayAlerts(sql, push, p.id, result.days)) {
+              log.info({ property: p.name, day: a.date, ...a.report }, 'Great-day alert sent');
+            }
+          }
         } catch (err) {
           log.warn({ property: p.name, err: (err as Error).message }, 'Duck forecast update failed');
         }

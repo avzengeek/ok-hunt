@@ -10,3 +10,5 @@ export * from './units';
 export * from './huntLogs';
 export * from './photos';
 export * from './predictor';
+export * from './fieldwork';
+export * from './exif';

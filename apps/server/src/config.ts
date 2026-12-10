@@ -19,5 +19,11 @@ export const config = {
   predictorConfigPath: process.env.PREDICTOR_CONFIG || undefined,
   /** Set FORECAST_WORKER=off to stop the 3-hourly weather downloads (e.g. while developing). */
   forecastWorker: process.env.FORECAST_WORKER !== 'off',
+  /**
+   * Sent to Apple's / Google's push services with each alert, so they can
+   * contact whoever runs the server if something's wrong. Set PUSH_CONTACT
+   * to "mailto:you@example.com" if you like; the default works.
+   */
+  pushContact: process.env.PUSH_CONTACT || 'mailto:ok-hunt@example.com',
   migrationsDir: path.resolve(import.meta.dirname, '../migrations'),
 };

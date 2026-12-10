@@ -15,6 +15,9 @@ import { ensureOwnerUser } from '../src/users';
 import { buildApp } from '../src/app';
 import { tileBbox } from '../src/routes/tiles';
 import { loadPredictorConfig } from '../src/forecast/worker';
+import { forgetCachedKeys, type PushDeps } from '../src/push';
+import { sendGreatDayAlerts } from '../src/forecast/alerts';
+import type { DayForecast } from '@ok-hunt/shared';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -100,6 +103,19 @@ describe.skipIf(!url)('API', () => {
   const upstreamCalls: string[] = [];
   const weatherCalls: string[] = [];
   const forecastCalls: string[] = [];
+  /** Notifications the fake push service "delivered": endpoint + decoded message. */
+  const pushed: { endpoint: string; msg: { title: string; body: string; url: string } }[] = [];
+  const push: PushDeps = {
+    contact: 'mailto:test@example.com',
+    // A fake push service. Endpoints containing "gone" answer 410 (the phone
+    // removed the app), like Apple and Google do.
+    send: async (sub, payload, options) => {
+      expect(options.vapidDetails?.publicKey).toBeTruthy();
+      if (sub.endpoint.includes('gone')) throw Object.assign(new Error('Gone'), { statusCode: 410 });
+      pushed.push({ endpoint: sub.endpoint, msg: JSON.parse(String(payload)) });
+      return { statusCode: 201 };
+    },
+  };
   /** Session cookie of the admin set up in beforeAll. */
   let adminCookie = '';
   /** Like app.inject, but signed in as the admin (unless cookies are given). */
@@ -110,6 +126,7 @@ describe.skipIf(!url)('API', () => {
     await sql.unsafe('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await runMigrations(sql);
     await ensureOwnerUser(sql);
+    forgetCachedKeys();
     tileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'okhunt-tiles-'));
     photoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'okhunt-photos-'));
     app = await buildApp({
@@ -117,6 +134,7 @@ describe.skipIf(!url)('API', () => {
       photos: { dir: photoDir },
       weather: { fetchFn: fakeOpenMeteo(weatherCalls) },
       forecast: { fetchFn: fakeForecast(forecastCalls), ...loadPredictorConfig() },
+      push,
       tiles: {
         cacheDir: tileDir,
         userAgent: 'test',
@@ -659,6 +677,191 @@ describe.skipIf(!url)('API', () => {
     });
   });
 
+  // ------------------------------------------------------------------ trail cameras
+  describe('trail camera photos', () => {
+    const cam = randomUUID();
+    beforeAll(async () => {
+      await api({ method: 'PUT', url: `/api/pins/${cam}`, payload: pinBody({ type: 'trail_camera', name: 'Creek cam' }) });
+    });
+
+    it('saves tags and the time the camera took the picture', async () => {
+      const id = randomUUID();
+      const res = await api({
+        method: 'PUT', url: `/api/photos/${id}`,
+        payload: {
+          property_id: propertyId, pin_id: cam, tags: ['buck', 'doe'],
+          taken_at: at('2026-11-28T12:42:13Z'), updated_at: at('2026-12-01T00:00:00Z'),
+        },
+      });
+      expect(res.json().record).toMatchObject({ tags: ['buck', 'doe'], taken_at: '2026-11-28T12:42:13.000Z' });
+      // Retag later.
+      const edit = await api({
+        method: 'PUT', url: `/api/photos/${id}`,
+        payload: { property_id: propertyId, pin_id: cam, tags: ['hogs'], taken_at: at('2026-11-28T12:42:13Z'), updated_at: at('2026-12-02T00:00:00Z') },
+      });
+      expect(edit.json().record.tags).toEqual(['hogs']);
+    });
+
+    it('rejects unknown tags', async () => {
+      const res = await api({
+        method: 'PUT', url: `/api/photos/${randomUUID()}`,
+        payload: { property_id: propertyId, pin_id: cam, tags: ['bigfoot'], updated_at: at('2026-12-01T00:00:00Z') },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+  });
+
+  // ------------------------------------------------------------------ tracks
+  describe('GPS tracks', () => {
+    const trackId = randomUUID();
+    const t0 = Date.parse('2026-12-05T12:00:00Z') / 1000;
+    // About 1.1 km due north (0.01° of latitude), in three fixes.
+    const points = [[-97.055, 36.12, t0], [-97.055, 36.125, t0 + 300], [-97.055, 36.13, t0 + 600]];
+
+    it('saves a track and gives back its points, times and length', async () => {
+      const res = await api({
+        method: 'PUT', url: `/api/tracks/${trackId}`,
+        payload: { property_id: propertyId, name: 'Walk to north blind', points, updated_at: at('2026-12-05T12:10:00Z') },
+      });
+      expect(res.statusCode).toBe(200);
+      const { record } = res.json();
+      expect(record.points).toEqual(points);
+      expect(record.kind).toBe('walk');
+      expect(record.started_at).toBe('2026-12-05T12:00:00.000Z');
+      expect(record.ended_at).toBe('2026-12-05T12:10:00.000Z');
+      expect(record.length_m).toBeGreaterThan(1100);
+      expect(record.length_m).toBeLessThan(1120);
+      expect(record.created_by_name).toBe('Kai');
+      const list = await api({ method: 'GET', url: `/api/tracks?property_id=${propertyId}` });
+      expect(list.json().map((t: { id: string }) => t.id)).toEqual([trackId]);
+    });
+
+    it('ignores an older edit and rejects bad tracks', async () => {
+      const old = await api({
+        method: 'PUT', url: `/api/tracks/${trackId}`,
+        payload: { property_id: propertyId, name: 'Old name', points, updated_at: at('2026-12-05T12:00:00Z') },
+      });
+      expect(old.json()).toMatchObject({ applied: false, record: { name: 'Walk to north blind' } });
+      const one = await api({ method: 'PUT', url: `/api/tracks/${randomUUID()}`, payload: { property_id: propertyId, points: [points[0]], updated_at: at('2026-12-05T12:00:00Z') } });
+      expect(one.statusCode).toBe(400);
+      const backwards = await api({ method: 'PUT', url: `/api/tracks/${randomUUID()}`, payload: { property_id: propertyId, points: [points[1], points[0]], updated_at: at('2026-12-05T12:00:00Z') } });
+      expect(backwards.statusCode).toBe(400);
+    });
+
+    it('soft-deletes a track', async () => {
+      const del = await api({ method: 'DELETE', url: `/api/tracks/${trackId}`, payload: { deleted_at: at('2026-12-06T00:00:00Z') } });
+      expect(del.json().applied).toBe(true);
+      expect((await api({ method: 'GET', url: `/api/tracks?property_id=${propertyId}` })).json()).toHaveLength(0);
+    });
+  });
+
+  // ------------------------------------------------------------------ stand assignments
+  describe('stand assignments', () => {
+    const stand = randomUUID();
+    const aId = randomUUID();
+    let me = '';
+    beforeAll(async () => {
+      await api({ method: 'PUT', url: `/api/pins/${stand}`, payload: pinBody({ type: 'stand', name: 'Oak stand' }) });
+      me = (await api({ method: 'GET', url: '/api/auth/status' })).json().user.id;
+    });
+
+    it('books a hunter on a stand for a morning', async () => {
+      const res = await api({
+        method: 'PUT', url: `/api/stand-assignments/${aId}`,
+        payload: { pin_id: stand, user_id: me, hunt_date: '2026-12-12', period: 'am', updated_at: at('2026-12-08T00:00:00Z') },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().record).toMatchObject({ pin_id: stand, property_id: propertyId, user_id: me, hunt_date: '2026-12-12', period: 'am' });
+    });
+
+    it('allows a clash (the app warns instead) and filters by date', async () => {
+      const clash = await api({
+        method: 'PUT', url: `/api/stand-assignments/${randomUUID()}`,
+        payload: { pin_id: stand, user_id: me, hunt_date: '2026-12-12', updated_at: at('2026-12-08T00:00:00Z') },
+      });
+      expect(clash.json().record.period).toBe('all');
+      const all = (await api({ method: 'GET', url: `/api/stand-assignments?property_id=${propertyId}` })).json();
+      expect(all).toHaveLength(2);
+      const later = (await api({ method: 'GET', url: `/api/stand-assignments?property_id=${propertyId}&from=2026-12-13` })).json();
+      expect(later).toHaveLength(0);
+    });
+
+    it('rejects a missing stand or hunter', async () => {
+      const noPin = await api({ method: 'PUT', url: `/api/stand-assignments/${randomUUID()}`, payload: { pin_id: randomUUID(), user_id: me, hunt_date: '2026-12-12', updated_at: at('2026-12-08T00:00:00Z') } });
+      expect(noPin.statusCode).toBe(400);
+      const noUser = await api({ method: 'PUT', url: `/api/stand-assignments/${randomUUID()}`, payload: { pin_id: stand, user_id: randomUUID(), hunt_date: '2026-12-12', updated_at: at('2026-12-08T00:00:00Z') } });
+      expect(noUser.statusCode).toBe(400);
+    });
+
+    it('soft-deletes an assignment', async () => {
+      await api({ method: 'DELETE', url: `/api/stand-assignments/${aId}`, payload: { deleted_at: at('2026-12-09T00:00:00Z') } });
+      expect((await api({ method: 'GET', url: `/api/stand-assignments?property_id=${propertyId}` })).json()).toHaveLength(1);
+    });
+  });
+
+  // ------------------------------------------------------------------ phone alerts
+  describe('phone alerts', () => {
+    const sub = (endpoint: string) => ({ endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) } });
+
+    it('makes its keys once and keeps them', async () => {
+      const a = (await api({ method: 'GET', url: '/api/push/key' })).json().publicKey;
+      forgetCachedKeys();
+      const b = (await api({ method: 'GET', url: '/api/push/key' })).json().publicKey;
+      expect(a).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+      expect(b).toBe(a);
+    });
+
+    it('subscribes a phone and sends it a test', async () => {
+      const res = await api({ method: 'PUT', url: '/api/push/subscription', payload: sub('https://push.example/kai-phone') });
+      expect(res.statusCode).toBe(200);
+      const report = (await api({ method: 'POST', url: '/api/push/test' })).json();
+      expect(report).toEqual({ sent: 1, failed: 0, removed: 0 });
+      expect(pushed.at(-1)).toMatchObject({ endpoint: 'https://push.example/kai-phone', msg: { title: 'OK Hunt' } });
+    });
+
+    it('only accepts https push services', async () => {
+      const res = await api({ method: 'PUT', url: '/api/push/subscription', payload: sub('http://push.example/x') });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('forgets a phone the push service says is gone', async () => {
+      await api({ method: 'PUT', url: '/api/push/subscription', payload: sub('https://push.example/gone-phone') });
+      const report = (await api({ method: 'POST', url: '/api/push/test' })).json();
+      expect(report).toEqual({ sent: 1, failed: 0, removed: 1 });
+      const [{ n }] = await sql`SELECT count(*)::int AS n FROM push_subscriptions`;
+      expect(n).toBe(1);
+    });
+
+    it('announces a Great day tomorrow, once', async () => {
+      const day = (date: string, label: DayForecast['label'], score: number) =>
+        ({
+          date, label, score,
+          factors: [{ key: 'north_freeze', points: 1.5, text: 'Hard freeze up north should push new birds down.' }],
+          windows: [], shooting: { start: '', end: '' }, sunrise: '', sunset: '',
+          summary: { high_f: 40, low_f: 25, wind_from: 'NW', wind_deg: 315, wind_mph: 13.4, cloud_pct: 50, precip_in: 0 },
+        }) as DayForecast;
+      // Today Great (too late), tomorrow Great, day after Fair, 3 days out Great (too far).
+      const days = [day('2026-12-10', 'Great', 9), day('2026-12-11', 'Great', 8.5), day('2026-12-12', 'Fair', 4), day('2026-12-13', 'Great', 9)];
+      const before = pushed.length;
+      const sent = await sendGreatDayAlerts(sql, push, propertyId, days);
+      expect(sent.map((s) => s.date)).toEqual(['2026-12-11']);
+      expect(pushed.slice(before)).toHaveLength(1);
+      expect(pushed.at(-1)!.msg).toMatchObject({
+        title: 'Tomorrow looks great for ducks',
+        body: 'Test Ranch: 8.5/10. Hard freeze up north should push new birds down. NW wind 13 mph at first light.',
+        url: `/?forecast=${propertyId}`,
+      });
+      // The next worker run three hours later says nothing new.
+      expect(await sendGreatDayAlerts(sql, push, propertyId, days)).toEqual([]);
+      expect(pushed).toHaveLength(before + 1);
+    });
+
+    it('turns alerts off', async () => {
+      await api({ method: 'DELETE', url: '/api/push/subscription', payload: { endpoint: 'https://push.example/kai-phone' } });
+      expect((await api({ method: 'POST', url: '/api/push/test' })).json()).toEqual({ sent: 0, failed: 0, removed: 0 });
+    });
+  });
+
   // ------------------------------------------------------------------ sync
   describe('offline sync download', () => {
     it('returns everything (deletes included) and a bookmark, then only newer changes', async () => {
@@ -669,11 +872,13 @@ describe.skipIf(!url)('API', () => {
       expect(all.pins.some((p: { id: string; deleted_at: string | null }) => p.id === pinId && p.deleted_at)).toBe(true);
       expect(all.hunt_logs.length).toBeGreaterThan(0);
       expect(all.photos.length).toBeGreaterThan(0);
+      expect(all.tracks.length).toBeGreaterThan(0);
+      expect(all.stand_assignments.length).toBeGreaterThan(0);
       expect(all.users.map((u: { username: string }) => u.username)).toContain('kai');
       expect(all.users[0]).not.toHaveProperty('password_hash');
 
       const none = (await api({ method: 'GET', url: `/api/sync?since=${all.seq}` })).json();
-      expect(none).toMatchObject({ seq: all.seq, properties: [], pins: [], hunt_logs: [], photos: [], users: [] });
+      expect(none).toMatchObject({ seq: all.seq, properties: [], pins: [], hunt_logs: [], photos: [], tracks: [], stand_assignments: [], users: [] });
 
       const fresh = randomUUID();
       await api({ method: 'PUT', url: `/api/pins/${fresh}`, payload: pinBody({ name: 'New stand', type: 'stand', updated_at: at('2026-12-08T00:00:00Z') }) });
