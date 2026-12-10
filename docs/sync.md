@@ -33,7 +33,8 @@ make that safe with several phones editing the same ranch.
 
 ## Records that are really several things
 
-- **A hunt log** includes its harvests (a JSON list in the same row) and its
+- **A hunt log** includes its harvests (a JSON list in the same row), its
+  deer and fishing counts (plain columns, Milestone 7) and its
   waterfowl details (a separate table, so the predictor can do statistics on
   real columns). The API treats all of it as one document: one `PUT`, saved in
   one transaction, and the details are only written if the log itself wins

@@ -66,19 +66,24 @@ Compose (`db`, `app`, later `worker`) · Tailscale Serve for HTTPS.
    shown as a "Your hunt logs" factor with the rules-only score beside it.
    Known limitation: factors that usually come together (north wind + good
    breeze) can both take credit for one pattern; the total cap limits it.
-7. **Deer and fish forecasts** (planned Dec 2026, decisions made): same engine
-   style, tabs Ducks / Deer / Fish, an alert switch per forecast.
-   - Deer: rut phase by date (Oklahoma peak about mid-November; confirm
-     dates with ODWC before building), fronts and temperature drops, warm
-     spells, pressure, wind speed, rain, dawn/dusk windows (midday better in
-     the rut), stand picks from each stand's good winds, **moon on** at low
-     weight.
-   - Fish: tuned for **largemouth bass** (crappie and catfish notes in the
-     reasons); water temperature estimated from the past week's air,
-     pre-front falling pressure, post-front bluebird, clouds, wind,
-     **solunar periods on** at low weight; best-hours windows by season.
-   - Hunt logs: a Fishing species with catch and water temperature, and
-     deer seen / bucks seen counts, so learning can cover all three later.
+7. ✅ **Deer and fish forecasts:** same engine style and one weather download
+   (now 7 days back, for the water estimate) scored three ways, stored per
+   species (`predictions.species`, `day_scores.species`), tabs Ducks / Deer /
+   Fish, and an alert switch per forecast (`push_subscriptions.topics`).
+   - Deer: rut phase by date from ODWC (statewide peak usually the second
+     week of November, peak breeding about Nov 15; second rut about 28 days
+     later), a front passing, cooling, warm spells, storm coming, strong
+     wind, heavy rain, **moon on** at ±0.25 (overhead/underfoot near dawn or
+     dusk; bright moon). Legal hours 30 min before sunrise to 30 min after
+     sunset. Stand picks for the morning and the evening wind.
+   - Fish: largemouth bass by water temperature estimated from the past
+     week's air (weighted toward recent days), warming/cooling trend,
+     pre-front falling pressure, post-front bluebird, clouds, chop, rain,
+     **solunar on** at +0.25 (major period at sunrise/sunset; new or full
+     moon), time windows by water temperature, crappie and catfish tips.
+   - Hunt logs: a Fishing choice, deer seen / bucks seen, fish caught, water
+     temperature. Stored so deer and fish can learn from logs later (not yet:
+     needs a season of logs to define a good "outcome" for each).
 8. **Ops:** automated DB + photo backups with a tested restore, monitoring,
    fresh-server README.
 

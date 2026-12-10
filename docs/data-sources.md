@@ -68,8 +68,8 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 ## Weather (Milestone 2)
 
 ### Open-Meteo
-- **Used for:** the hunt log's "Fill from weather" button and the duck
-  forecast. Recent and upcoming dates use `api.open-meteo.com`; dates more
+- **Used for:** the hunt log's "Fill from weather" button and the duck,
+  deer and fish forecasts (all three are scored from the same download). Recent and upcoming dates use `api.open-meteo.com`; dates more
   than 60 days back use the historical `archive-api.open-meteo.com`.
 - **Terms:** free for non-commercial use, no API key or account. The limit is
   10,000 calls a day. The forecast worker makes 2 calls per property every 3
@@ -79,6 +79,20 @@ credit. The app shows the credit text in the map's ⓘ attribution box.
 - **License:** data is CC BY 4.0. **Credit:** "Weather data by Open-Meteo.com",
   shown under the weather fields after a lookup.
 - Only the coordinates and date are sent: no names or account details.
+
+## Deer and fish facts (Milestone 7)
+
+- **Rut dates:** the Oklahoma Department of Wildlife Conservation's rut
+  reports say the statewide rut "usually occurs during the second week of
+  November", with peak breeding around Nov 15 from fawn birth dates (for
+  example [Rut Report 2020](https://www.wildlifedepartment.com/outdoor-news/rut-report-2020)
+  and the [2025 report](https://wildlifedepartment.com/outdoor-news/rut-report-2025-deer-remain-active-gun-season-arrives)).
+  Used as plain dates in the settings; nothing is downloaded.
+- **Deer legal hours:** half an hour before sunrise to half an hour after
+  sunset ([ODWC big game regulations](https://wildlifedepartment.com/hunting/regs/big-game-regulations)).
+  Shown as an estimate; check the current year's regulations.
+- **Sun and moon times:** calculated on the server with the `suncalc`
+  library (BSD-2-Clause); no outside service.
 
 ## Coming in later milestones
 

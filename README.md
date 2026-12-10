@@ -1,17 +1,17 @@
 # OK Hunt
 
 A private, self-hosted hunting map for a small group: satellite and topo maps,
-property boundaries, pins for stands, blinds, cameras and more, hunt logs, a
-duck forecast, trail camera logs, GPS tracks, a stand schedule and phone
-alerts. It works with no signal at the ranch. See [docs/PLAN.md](docs/PLAN.md)
+property boundaries, pins for stands, blinds, cameras and more, hunt logs,
+duck, deer and fish forecasts, trail camera logs, GPS tracks, a stand
+schedule and phone alerts. It works with no signal at the ranch. See [docs/PLAN.md](docs/PLAN.md)
 for what's done and what's next.
 
 It runs on a home computer with Docker and is reached privately from anywhere
 through [Tailscale](https://tailscale.com). Nothing is exposed to the public
 internet.
 
-**Status: Milestone 6 of 8 done** (the duck forecast learns from your hunt
-logs). Next: deer and fish forecasts.
+**Status: Milestone 7 of 8 done** (deer and fish forecasts). Next: backups,
+monitoring and a fresh-server guide.
 
 ---
 
@@ -186,11 +186,11 @@ Database migrations run automatically when the app starts.
 | Open a database shell | `docker compose exec db psql -U okhunt okhunt` |
 | See tile cache size | `docker compose exec app du -sh /data/tiles` |
 | See photo storage size | `docker compose exec app du -sh /data/photos` |
-| Force a duck forecast update for every property | `docker compose restart app` (the worker runs 10 seconds after start) |
+| Force a forecast update for every property | `docker compose restart app` (the worker runs 10 seconds after start) |
 | Reset a forgotten password (even the admin's) | `docker compose exec app node --import tsx src/resetPassword.ts <username>` |
 
 > ⚠️ `docker compose down -v` **deletes your data** (the `-v` removes the
-> volumes). Backups arrive in Milestone 7.
+> volumes). Backups arrive in Milestone 8.
 
 ---
 
@@ -208,8 +208,8 @@ Database migrations run automatically when the app starts.
 - **Add a pin:** tap **Add pin**, move the map so the crosshair is on the spot,
   then **Place pin**, or **Use GPS** to drop it where you're standing. Pick a
   type and a name. For blinds, also pick the **good wind directions**: the
-  directions the wind can blow *from* and still hunt that spot. The duck
-  forecast uses them later to suggest blinds.
+  directions the wind can blow *from* and still hunt that spot. The duck and
+  deer forecasts use them to suggest blinds and stands.
 - **Edit, move or delete a pin:** tap it.
 - **Map layers:** the layers button (top right). Choose Satellite, Topo or
   Topo 2, and switch on **Property lines** (Oklahoma tax parcels with owner
@@ -223,28 +223,49 @@ Database migrations run automatically when the app starts.
   rain for that spot and start time (from Open-Meteo); you can change any of
   it. Choosing **Ducks / geese** adds the duck questions (ducks seen and shot,
   species, how much they flew at first light, mid-morning and afternoon,
-  whether they worked the decoys, ice on the water, your spread). These feed
-  the duck forecast's personal tuning in Milestone 6, so the more you log, the
-  better it gets. Add a **Harvest** row per species taken.
+  whether they worked the decoys, ice on the water, your spread). These teach
+  the duck forecast about your property, so the more you log, the better it
+  gets. **Deer** adds deer seen and bucks seen; **Fishing** adds fish caught
+  and the water temperature, if you measured it (these are saved now so the
+  deer and fish forecasts can learn from them later). Add a **Harvest** row
+  per species taken (or kept).
 - **Photos:** add them to a pin (trail cams, a blind's view) or to a hunt log.
   The phone shrinks each photo to about half a megabyte before uploading.
   Tap a photo to see it full screen or delete it.
-- **Duck forecast:** the card under the top bar shows today's score (1 to 10:
-  Poor, Fair, Good, Great). Tap it, or **Menu > Duck forecast**, for 7 days.
-  Tap a day to see **why** (each reason with its points), how the morning
-  flight, midday and evening flight rate, estimated shooting hours, and which
-  of your blinds suit that morning's wind (set each blind's **good wind
-  directions** for this). The server downloads fresh weather every 3 hours;
-  **Refresh** does it now. A property needs a boundary first, because the
-  forecast is for its center. Which places up north are checked for a hard
-  freeze is set per property under **Edit property**.
+- **Forecasts:** the card under the top bar shows today's score (1 to 10:
+  Poor, Fair, Good, Great) for ducks, deer or fishing. Tap it, or **Menu >
+  Forecasts**, for 7 days, and switch between **Ducks**, **Deer** and
+  **Fish** at the top (the card follows your choice). Tap a day to see
+  **why** (each reason with its points) and how the morning, midday and
+  evening rate. The server downloads fresh weather every 3 hours; **Refresh**
+  does it now. A property needs a boundary first, because the forecasts are
+  for its center.
+  - **Ducks:** cold fronts, north winds, freezes up north, clouds, wind,
+    rain, ice and bluebird days; estimated shooting hours; and which of your
+    blinds suit that morning's wind (set each blind's **good wind
+    directions** for this). Which places up north are checked for a hard
+    freeze is set per property under **Edit property**.
+  - **Deer:** the rut by date (Oklahoma's peak is about the second week of
+    November, with a second rut in mid-December), fronts and cold snaps,
+    warm spells, a storm coming, strong wind, heavy rain, and the moon at a
+    small weight. Midday rates better during the rut. Shows estimated legal
+    hours (30 minutes before sunrise to 30 after sunset) and which stands
+    suit the **morning** wind and the **evening** wind.
+  - **Fish:** tuned for largemouth bass. The water temperature is
+    **estimated** from the past week's air temperature (there's no free
+    source for your pond; check it with a thermometer now and then). Prime
+    is about 55 to 68°F. Falling pressure before a front helps; the clear
+    "bluebird" day after one hurts; clouds, a light chop and a light rain
+    help. Also lists the day's solunar periods (moon overhead or underfoot =
+    major, moonrise or moonset = minor; small weight) and a tip each for
+    crappie and catfish.
 - A pin shows its last five hunts. **Menu > Hunt logs** lists every hunt on
   the property, newest first.
 - **Install it on your phone:** open the https address. iPhone: Safari, then
   **Share > Add to Home Screen**. Android: Chrome, then **⋮ > Add to Home
   screen** (or **Install app**). It then opens full screen like a normal app.
 - **No signal at the ranch:** everything you've opened on the phone keeps
-  working: the map, pins, hunt logs, photos and the last duck forecast. Pins,
+  working: the map, pins, hunt logs, photos and the last forecasts you opened. Pins,
   logs and photos you add are saved on the phone and sent when you have
   signal again. A chip on the map says when you're offline or have edits
   waiting; **Menu > Sync now** shows the details. Looking up past weather and
@@ -273,9 +294,11 @@ Database migrations run automatically when the app starts.
   switching apps pauses recording, and it carries on when you come back,
   even if the phone reloaded the app. **Menu > GPS tracks** lists them, can
   hide them from the map, and **Show on map** zooms to one.
-- **Phone alerts:** **Menu > Phone alerts**, then switch on **Great duck day
-  alerts**. You get a notification when tomorrow or the day after rates
-  Great on any property, once per day. Turn it on separately on each phone.
+- **Phone alerts:** **Menu > Phone alerts**, switch on **Alerts on this
+  phone**, then choose **Great duck days**, **Great deer days** and/or
+  **Great fishing days**. You get a notification when tomorrow or the day
+  after rates Great on any property, once per day for each forecast. Turn it
+  on separately on each phone (phones that had duck alerts keep them).
   iPhone needs iOS 16.4 or later and the app added to the home screen (not a
   Safari tab). **Send a test** checks it works. It's free: the server makes
   its own keys and sends through Apple's and Google's standard notification
@@ -296,7 +319,7 @@ Database migrations run automatically when the app starts.
 - **Updates:** after the server is updated, phones pick up the new version the
   next time the app is opened (sometimes it takes a second open).
 
-## Tuning the duck forecast
+## Tuning the forecasts
 
 Every weight and threshold is in
 [packages/shared/src/predictor/config.ts](packages/shared/src/predictor/config.ts),
@@ -310,6 +333,12 @@ touching code:
    { "coldFront": { "points": 3 }, "fullMoon": { "enabled": true } }
    ```
 
+   Duck settings are at the top level; deer settings go under `"deer"` and
+   fish under `"fish"`, for example
+   `{ "deer": { "moon": { "enabled": false } }, "fish": { "solunar": { "enabled": false } } }`
+   switches the moon off for both. To move the rut dates for your area:
+   `{ "deer": { "rut": { "chasing": { "from": "11-06", "to": "11-14" } } } }`.
+
 2. In `docker-compose.yml`, uncomment the `PREDICTOR_CONFIG` line and the
    `predictor.json` volume line.
 3. Restart the app:
@@ -318,7 +347,7 @@ touching code:
    docker compose up -d
    ```
 
-To switch off learning from hunt logs: `{ "learning": { "enabled": false } }`.
+To switch off learning from duck hunt logs: `{ "learning": { "enabled": false } }`.
 `learning.priorHunts` sets how cautious it is (higher = needs more hunts
 before it changes much).
 
