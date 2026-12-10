@@ -23,6 +23,7 @@ import { trackRoutes } from './routes/tracks';
 import { standAssignmentRoutes } from './routes/standAssignments';
 import { collectHealth } from './monitor';
 import { pushRoutes } from './routes/push';
+import { windRoutes } from './routes/wind';
 import type { PushDeps } from './push';
 
 export interface AppOptions {
@@ -89,6 +90,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await trackRoutes(app, opts.sql);
   await standAssignmentRoutes(app, opts.sql);
   await pushRoutes(app, opts.sql, opts.push);
+  await windRoutes(app, opts.sql, opts.forecast.now);
 
   // In production the same server also serves the web app, so there's only
   // one thing to run and one port to expose.

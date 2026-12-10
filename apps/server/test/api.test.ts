@@ -741,6 +741,23 @@ describe.skipIf(!url)('API', () => {
       await api({ method: 'DELETE', url: `/api/pins/${standId}`, payload: { deleted_at: at('2026-12-09T00:00:00Z') } });
     });
 
+    it('serves the saved hourly wind for the map, with no new download', async () => {
+      const calls = forecastCalls.length;
+      const res = await api({ method: 'GET', url: `/api/wind?property_id=${propertyId}` });
+      expect(res.statusCode).toBe(200);
+      const { wind } = res.json();
+      expect(wind.property_id).toBe(propertyId);
+      // 2 hours back to ~74 ahead: enough to cover tomorrow from a day-old copy.
+      expect(wind.hours.length).toBeGreaterThanOrEqual(75);
+      expect(wind.hours.length).toBeLessThanOrEqual(77);
+      expect(Date.parse(wind.hours[0].time)).toBeLessThanOrEqual(Date.now() - 3600_000);
+      expect(wind.hours[0]).toEqual({ time: expect.stringMatching(/Z$/), deg: 315, mph: 13.4 });
+      expect(forecastCalls.length).toBe(calls);
+      // A property with no forecast yet has no wind.
+      expect((await api({ method: 'GET', url: `/api/wind?property_id=${randomUUID()}` })).json()).toEqual({ wind: null });
+      expect((await api({ method: 'GET', url: '/api/wind?property_id=nope' })).statusCode).toBe(400);
+    });
+
     it('learns from logged duck hunts, rebuilding past days from old weather', async () => {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
       const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date(Date.now() - 86400_000));
