@@ -13,6 +13,14 @@
 // forecast (the last downloaded forecast still shows offline).
 import {
   boundaryAcres,
+  lineLengthM,
+  readExifDate,
+  zonedTimeToUtc,
+  type StandAssignment,
+  type StandAssignmentInput,
+  type Track,
+  type TrackInput,
+  type TrailCamTag,
   type HuntLog,
   type HuntLogInput,
   type Photo,
@@ -83,6 +91,19 @@ export async function listPhotos(owner: { pin_id: string } | { hunt_log_id: stri
     'pin_id' in owner ? p.pin_id === owner.pin_id : p.hunt_log_id === owner.hunt_log_id,
   );
   return photos.sort((a, b) => (a.taken_at ?? a.created_at).localeCompare(b.taken_at ?? b.created_at));
+}
+
+/** A property's GPS tracks, newest first. */
+export async function listTracks(propertyId: string): Promise<Track[]> {
+  const tracks = (await (await db()).getAll('tracks')).filter((t) => t.property_id === propertyId);
+  return tracks.sort((a, b) => b.started_at.localeCompare(a.started_at));
+}
+
+/** A property's stand assignments from `fromDate` (YYYY-MM-DD) on, soonest first. */
+export async function listAssignments(propertyId: string, fromDate = ''): Promise<StandAssignment[]> {
+  const order = { am: 0, all: 1, pm: 2 };
+  const list = (await (await db()).getAll('stand_assignments')).filter((a) => a.property_id === propertyId && a.hunt_date >= fromDate);
+  return list.sort((a, b) => a.hunt_date.localeCompare(b.hunt_date) || order[a.period] - order[b.period]);
 }
 
 export async function listUsers(): Promise<User[]> {
@@ -193,6 +214,58 @@ export async function deleteHuntLog(id: string) {
   await write('hunt_logs', { id }, deleteEntry(`/api/hunt-logs/${id}`));
 }
 
+export async function saveTrack(id: string, input: TrackInput): Promise<Track> {
+  const old = await existing('tracks', id);
+  const { updated_at: _, ...fields } = input;
+  const record: Track = {
+    ...meta(old, input.updated_at),
+    ...fields,
+    id,
+    started_at: new Date(input.points[0][2] * 1000).toISOString(),
+    ended_at: new Date(input.points[input.points.length - 1][2] * 1000).toISOString(),
+    // The server works it out with PostGIS; this is the same within a few meters.
+    length_m: Math.round(lineLengthM(input.points)),
+    created_by_name: old?.created_by_name ?? me?.display_name ?? null,
+  };
+  return write('tracks', record, { method: 'PUT', url: `/api/tracks/${id}`, body: input });
+}
+
+export async function deleteTrack(id: string) {
+  await write('tracks', { id }, deleteEntry(`/api/tracks/${id}`));
+}
+
+export async function saveAssignment(id: string, input: StandAssignmentInput): Promise<StandAssignment> {
+  const old = await existing('stand_assignments', id);
+  const pin = await existing('pins', input.pin_id);
+  const { updated_at: _, ...fields } = input;
+  const record: StandAssignment = { ...meta(old, input.updated_at), ...fields, id, property_id: pin?.property_id ?? '' };
+  return write('stand_assignments', record, { method: 'PUT', url: `/api/stand-assignments/${id}`, body: input });
+}
+
+export async function deleteAssignment(id: string) {
+  await write('stand_assignments', { id }, deleteEntry(`/api/stand-assignments/${id}`));
+}
+
+/**
+ * When was this picture taken? Best: the date the camera wrote inside the
+ * JPEG (EXIF), read as the property's local time. It has to be read BEFORE
+ * shrinking, because shrinking redraws the image and drops the EXIF.
+ * Fallback: the file's own date, which is often when it was copied instead.
+ */
+async function takenAt(file: File, propertyId: string): Promise<string | null> {
+  try {
+    // EXIF sits in the first few kilobytes; don't read a whole 8 MB file.
+    const local = readExifDate(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (local) {
+      const property = await existing('properties', propertyId);
+      return zonedTimeToUtc(local, property?.timezone ?? 'America/Chicago');
+    }
+  } catch {
+    // Unreadable header: fall through to the file date.
+  }
+  return file.lastModified ? new Date(file.lastModified).toISOString() : null;
+}
+
 /**
  * Add a photo: shrink it, keep the image on the phone, and queue two
  * uploads (the record, then the image). It shows right away from the
@@ -201,7 +274,9 @@ export async function deleteHuntLog(id: string) {
 export async function addPhoto(
   file: File,
   owner: { property_id: string; pin_id?: string; hunt_log_id?: string },
+  tags: TrailCamTag[] = [],
 ): Promise<Photo> {
+  const taken = await takenAt(file, owner.property_id);
   const { blob, width, height } = await shrink(file);
   const id = newId();
   const input: PhotoInput = {
@@ -210,10 +285,10 @@ export async function addPhoto(
     pin_id: owner.pin_id ?? null,
     hunt_log_id: owner.hunt_log_id ?? null,
     caption: '',
-    // The file's date is usually when the photo was taken.
-    taken_at: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+    taken_at: taken,
     width,
     height,
+    tags,
   };
   const record: Photo = {
     ...input,
@@ -238,6 +313,24 @@ export async function addPhoto(
   emitChange();
   void sync();
   return record;
+}
+
+/** Change a photo's tags or caption (its image never changes). */
+export async function updatePhoto(id: string, changes: { tags?: TrailCamTag[]; caption?: string }): Promise<Photo | undefined> {
+  const old = await existing('photos', id);
+  if (!old) return undefined;
+  const input: PhotoInput = {
+    updated_at: nowIso(),
+    property_id: old.property_id,
+    pin_id: old.pin_id,
+    hunt_log_id: old.hunt_log_id,
+    caption: changes.caption ?? old.caption,
+    taken_at: old.taken_at,
+    width: old.width,
+    height: old.height,
+    tags: changes.tags ?? old.tags ?? [],
+  };
+  return write('photos', { ...old, ...input }, { method: 'PUT', url: `/api/photos/${id}`, body: input });
 }
 
 export async function deletePhoto(id: string) {

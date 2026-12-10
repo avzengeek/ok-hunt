@@ -13,7 +13,7 @@
 // ("online" event), every 2 minutes while the app is on screen, right after
 // you save something, and when you tap "Sync now".
 import { api, HttpError, NetworkError, request } from '../api';
-import { db, type RecordStore } from './db';
+import { db, SYNCED_STORES, type RecordStore } from './db';
 
 export interface SyncStatus {
   /** True while a sync is running. */
@@ -63,7 +63,10 @@ export async function countPending() {
   return n;
 }
 
-const LABEL: Record<RecordStore, string> = { properties: 'property', pins: 'pin', hunt_logs: 'hunt log', photos: 'photo' };
+const LABEL: Record<RecordStore, string> = {
+  properties: 'property', pins: 'pin', hunt_logs: 'hunt log', photos: 'photo',
+  tracks: 'GPS track', stand_assignments: 'stand assignment',
+};
 
 /**
  * Send waiting edits, oldest first. Stops at the first one that fails for a
@@ -135,7 +138,7 @@ async function download(full: boolean) {
   // Records with edits still waiting keep the phone's version for now.
   const pendingIds = new Set((await d.getAll('outbox')).map((e) => e.recordId));
 
-  const stores = ['properties', 'pins', 'hunt_logs', 'photos', 'users'] as const;
+  const stores = SYNCED_STORES;
   const tx = d.transaction([...stores, 'meta' as const], 'readwrite');
   for (const store of stores) {
     const os = tx.objectStore(store);

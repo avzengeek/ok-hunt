@@ -5,10 +5,13 @@
 // edits made on this phone that the server hasn't seen yet (the outbox).
 // See docs/sync.md for the whole picture.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { HuntLog, Photo, Pin, Prediction, Property, User } from '@ok-hunt/shared';
+import type { HuntLog, Photo, Pin, Prediction, Property, StandAssignment, Track, User } from '@ok-hunt/shared';
 
 /** The record stores that sync with the server, named like the API's. */
-export type RecordStore = 'properties' | 'pins' | 'hunt_logs' | 'photos';
+export type RecordStore = 'properties' | 'pins' | 'hunt_logs' | 'photos' | 'tracks' | 'stand_assignments';
+
+/** Every store that the sync download fills. */
+export const SYNCED_STORES = ['properties', 'pins', 'hunt_logs', 'photos', 'tracks', 'stand_assignments', 'users'] as const;
 
 /**
  * One edit waiting to be sent. Sent in order (first in, first out), because
@@ -31,6 +34,8 @@ interface OkHuntDB extends DBSchema {
   pins: { key: string; value: Pin };
   hunt_logs: { key: string; value: HuntLog };
   photos: { key: string; value: Photo };
+  tracks: { key: string; value: Track };
+  stand_assignments: { key: string; value: StandAssignment };
   users: { key: string; value: User };
   /** Latest duck forecast per property, keyed by property id. */
   predictions: { key: string; value: Prediction };
@@ -46,24 +51,40 @@ export type DB = IDBPDatabase<OkHuntDB>;
 let dbPromise: Promise<DB> | null = null;
 
 export function db(): Promise<DB> {
-  // Version 1. Changing the stores later means bumping the number and
-  // handling the upgrade from the old version in `upgrade`.
-  dbPromise ??= openDB<OkHuntDB>('okhunt', 1, {
-    upgrade(d) {
-      for (const name of ['properties', 'pins', 'hunt_logs', 'photos', 'users'] as const) {
-        d.createObjectStore(name, { keyPath: 'id' });
+  // Changing the stores means bumping the version number and adding a step
+  // to `upgrade`. A phone runs every step it hasn't run yet, in order:
+  // a new install runs them all, a phone on version 1 runs only step 2.
+  dbPromise ??= openDB<OkHuntDB>('okhunt', 2, {
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) {
+        for (const name of ['properties', 'pins', 'hunt_logs', 'photos', 'users'] as const) {
+          d.createObjectStore(name, { keyPath: 'id' });
+        }
+        d.createObjectStore('predictions'); // key given on put (the property id)
+        d.createObjectStore('photo_blobs');
+        d.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+        d.createObjectStore('meta');
       }
-      d.createObjectStore('predictions'); // key given on put (the property id)
-      d.createObjectStore('photo_blobs');
-      d.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
-      d.createObjectStore('meta');
+      if (oldVersion < 2) {
+        // Milestone 5. They fill on the next full download (every app open).
+        d.createObjectStore('tracks', { keyPath: 'id' });
+        d.createObjectStore('stand_assignments', { keyPath: 'id' });
+      }
+    },
+    // An older copy of the app (another tab, or the page from before an
+    // update) is holding the database open and blocking an upgrade. Let go
+    // and reload so it becomes the new version too.
+    blocking() {
+      void dbPromise?.then((d) => d.close());
+      dbPromise = null;
+      location.reload();
     },
   });
   return dbPromise;
 }
 
 export const ALL_STORES = [
-  'properties', 'pins', 'hunt_logs', 'photos', 'users', 'predictions', 'photo_blobs', 'outbox', 'meta',
+  ...SYNCED_STORES, 'predictions', 'photo_blobs', 'outbox', 'meta',
 ] as const;
 
 /** Wipe everything (sign-out, or a different person signs in on this phone). */

@@ -110,4 +110,10 @@ export const api = {
   uploadPhotoFile: (id: string, image: Blob) => request<Photo>('PUT', `/api/photos/${id}/file`, image),
   deletePhoto: (id: string) => request<WriteResult<Photo>>('DELETE', `/api/photos/${id}`, deleted()),
   photoUrl: (id: string) => `/api/photos/${id}/file`,
+
+  // ---- phone alerts ----
+  pushKey: () => request<{ publicKey: string }>('GET', '/api/push/key'),
+  pushSubscribe: (sub: PushSubscriptionJSON) => request<{ ok: true }>('PUT', '/api/push/subscription', sub),
+  pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('DELETE', '/api/push/subscription', { endpoint }),
+  pushTest: () => request<{ sent: number; failed: number; removed: number }>('POST', '/api/push/test'),
 };
