@@ -259,6 +259,19 @@ trademark): keep it on your own server for private use only.
 > volumes). Your backups in `BACKUP_DIR` are not touched, and `ops/restore.sh`
 > brings everything back.
 
+### Other apps on the same server (optional)
+
+These aren't part of OK Hunt. Each script sets up a separate app in its own
+folder in your home directory, so it can't affect OK Hunt.
+
+| App | Set up with | Then open |
+|---|---|---|
+| Homepage (server dashboard) | `bash extras/setup-homepage.sh`, then `sudo tailscale serve --bg --https=8443 3010` | `https://<server>.<tailnet>:8443` |
+| Wallabag (save articles to read later, offline) | Make a Tailscale auth key, then `bash extras/setup-wallabag.sh` | `https://wallabag.<tailnet>` |
+
+Wallabag's first login is `wallabag` / `wallabag`: change the password straight
+away. Its phone apps (iPhone and Android) ask for the same address.
+
 ---
 
 ## Using it
